@@ -32,6 +32,28 @@ public class LighthouseGameManager : MonoBehaviour
     [SerializeField] private FoghornController foghornController;
 
     // =========================================================
+    // FRESNEL MAINTENANCE
+    // =========================================================
+
+    [Header("Fresnel Maintenance")]
+    [SerializeField] private FresnelDirtSpawner fresnelDirtSpawner;
+
+    [Tooltip("Enables automatic scheduling of Fresnel lens cleaning maintenance.")]
+    [SerializeField] private bool enableAutomaticFresnelMaintenance = true;
+
+    [Tooltip("Minimum time between completed maintenance and the next cleaning request, in seconds.")]
+    [SerializeField, Min(1f)] private float minimumFresnelMaintenanceInterval = 180f;
+
+    [Tooltip("Maximum time between completed maintenance and the next cleaning request, in seconds.")]
+    [SerializeField, Min(1f)] private float maximumFresnelMaintenanceInterval = 300f;
+
+    [Header("Fresnel Maintenance Runtime Information")]
+    [SerializeField] private bool isFresnelCleaningRequired;
+    [SerializeField] private float timeUntilNextFresnelMaintenance;
+
+    private float nextFresnelMaintenanceTime;
+
+    // =========================================================
     // GENERATOR
     // =========================================================
 
@@ -141,6 +163,12 @@ public class LighthouseGameManager : MonoBehaviour
 
     public bool AreInteriorLightsPowered => areInteriorLightsPowered;
 
+    // Fresnel maintenance state.
+    public bool IsFresnelCleaningRequired => isFresnelCleaningRequired;
+
+    public float TimeUntilNextFresnelMaintenance =>
+        timeUntilNextFresnelMaintenance;
+
     // Generator state and fuel information.
     public GeneratorController.GeneratorState CurrentGeneratorState =>
         currentGeneratorState;
@@ -238,6 +266,10 @@ public class LighthouseGameManager : MonoBehaviour
 
     public event Action FoghornTriggered;
 
+    // Fresnel maintenance events.
+    public event Action FresnelCleaningRequired;
+    public event Action FresnelCleaningCompleted;
+
     // Generator events forwarded from GeneratorController.
     public event Action<GeneratorController.GeneratorState> GeneratorStateChanged;
     public event Action<float, float> GeneratorFuelChanged;
@@ -298,11 +330,15 @@ public class LighthouseGameManager : MonoBehaviour
         {
             QueueMockRadioMessages();
         }
+
+        // Initialize GameManager-owned Fresnel maintenance scheduling.
+        InitializeFresnelMaintenance();
     }
 
     private void Update()
     {
         UpdateGeneratorFuelConsumption();
+        UpdateFresnelMaintenance();
     }
 
     private void OnDestroy()
@@ -312,6 +348,11 @@ public class LighthouseGameManager : MonoBehaviour
         {
             generatorController.StateChanged -= HandleGeneratorStateChanged;
             generatorController.FuelChanged -= HandleGeneratorFuelChanged;
+        }
+
+        if (fresnelDirtSpawner != null)
+        {
+            fresnelDirtSpawner.DirtSpotCleaned -= HandleFresnelDirtSpotCleaned;
         }
 
         if (Instance == this)
@@ -476,6 +517,133 @@ public class LighthouseGameManager : MonoBehaviour
             Debug.Log(
                 $"[GameManager] Total generator fuel consumption: " +
                 $"{currentGeneratorFuelConsumptionPerMinute:F3} L/min.",
+                this
+            );
+        }
+    }
+
+    // =========================================================
+    // FRESNEL MAINTENANCE
+    // =========================================================
+
+    private void InitializeFresnelMaintenance()
+    {
+        if (!enableAutomaticFresnelMaintenance)
+            return;
+
+        if (fresnelDirtSpawner == null)
+        {
+            if (enableDebugLogs)
+            {
+                Debug.LogWarning(
+                    "[GameManager] FresnelDirtSpawner reference is missing. " +
+                    "Automatic Fresnel maintenance is disabled.",
+                    this
+                );
+            }
+
+            return;
+        }
+
+        fresnelDirtSpawner.DirtSpotCleaned += HandleFresnelDirtSpotCleaned;
+
+        // Account for any dirt spots that might already be active in the scene.
+        isFresnelCleaningRequired = fresnelDirtSpawner.HasActiveDirtSpots;
+
+        if (isFresnelCleaningRequired)
+        {
+            FresnelCleaningRequired?.Invoke();
+        }
+        else
+        {
+            ScheduleNextFresnelMaintenance();
+        }
+    }
+
+    private void UpdateFresnelMaintenance()
+    {
+        if (!enableAutomaticFresnelMaintenance ||
+            fresnelDirtSpawner == null ||
+            isFresnelCleaningRequired)
+        {
+            timeUntilNextFresnelMaintenance = 0f;
+            return;
+        }
+
+        timeUntilNextFresnelMaintenance = Mathf.Max(
+            0f,
+            nextFresnelMaintenanceTime - Time.time
+        );
+
+        if (Time.time < nextFresnelMaintenanceTime)
+            return;
+
+        // The GameManager decides WHEN maintenance happens.
+        // The spawner only activates one of its preconfigured dirt slots.
+        bool spawned = fresnelDirtSpawner.SpawnRandomDirtSpot();
+
+        if (spawned)
+        {
+            isFresnelCleaningRequired = true;
+            timeUntilNextFresnelMaintenance = 0f;
+
+            FresnelCleaningRequired?.Invoke();
+
+            if (enableDebugLogs)
+            {
+                Debug.Log(
+                    "[GameManager] Fresnel lens cleaning maintenance is now required.",
+                    this
+                );
+            }
+        }
+        else
+        {
+            // No available slot was found. Try again after another interval.
+            ScheduleNextFresnelMaintenance();
+        }
+    }
+
+    private void HandleFresnelDirtSpotCleaned(FresnelDirtSpot cleanedSpot)
+    {
+        // The maintenance task is complete only when no dirt spots remain.
+        if (fresnelDirtSpawner != null && fresnelDirtSpawner.HasActiveDirtSpots)
+            return;
+
+        if (!isFresnelCleaningRequired)
+            return;
+
+        isFresnelCleaningRequired = false;
+
+        FresnelCleaningCompleted?.Invoke();
+
+        if (enableDebugLogs)
+        {
+            Debug.Log(
+                $"[GameManager] Fresnel cleaning maintenance completed. " +
+                $"Cleaned: {(cleanedSpot != null ? cleanedSpot.name : "unknown spot")}.",
+                this
+            );
+        }
+
+        ScheduleNextFresnelMaintenance();
+    }
+
+    private void ScheduleNextFresnelMaintenance()
+    {
+        float minimum = Mathf.Max(1f, minimumFresnelMaintenanceInterval);
+        float maximum = Mathf.Max(minimum, maximumFresnelMaintenanceInterval);
+
+        float interval = UnityEngine.Random.Range(minimum, maximum);
+
+        nextFresnelMaintenanceTime = Time.time + interval;
+        timeUntilNextFresnelMaintenance = interval;
+
+        if (enableDebugLogs)
+        {
+            Debug.Log(
+                $"[GameManager] Next Fresnel cleaning maintenance scheduled in " +
+                $"{interval:F0} seconds.",
                 this
             );
         }
