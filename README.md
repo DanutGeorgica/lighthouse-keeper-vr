@@ -128,4 +128,44 @@ video: https://www.youtube.com/watch?v=zrrIB1fh8L4
 
 - fixed the binoculars (now use rendertexture), zoom view uses a RenderTexture displayed through two quads with a zoomed Shader Graph material, seems kind of inconsistent with lighting but it is what it is
 
-- added many models required by everythong mentioned before (ai generated with slight manual modifications in blender): generator, jerrycan, workstation_table, boat, fresnel_lens, key_switch, cabinet, control_panel, fishing_boat, navigation_buoy, rocks_cluster, shipwreck, debris, bulkhead_light, ceiling_light, foghorn, screwdriver, wrench
+- added many models required by everything mentioned before (ai generated with slight manual modifications in blender): generator, jerrycan, workstation_table, boat, fresnel_lens, key_switch, cabinet, control_panel, fishing_boat, navigation_buoy, rocks_cluster, shipwreck, debris, bulkhead_light, ceiling_light, foghorn, screwdriver, wrench
+
+## Week 9 additions
+
+- video link: https://www.youtube.com/watch?v=XzG0uVBkDc0
+
+- restructured most of the directories of the project for slightly better organization and maintainability
+
+- added new interactables: can now use a wrench on bolts, there's a new physical pull cord for the generator, and a cleaning cloth for the fresnel lens
+
+- added a pull cord event system, with events for grabbing, releasing, starting a pull, reaching the pull threshold and returning to rest, the cord also has a dynamic line renderer that follows the handle
+
+- connected the generator to the gameplay loop: interior lights, the lighthouse lens and other equipment consume power (each individually, so they can be independently turned off to save fuel)
+
+- generator fuel consumption is now calculated dynamically based on the sum of all currently active consumers, with individual consumption rates configurable in the inspector
+
+- generator now has 4 states: off, running, out of fuel and faulted; added configurable starting fuel, fuel capacity and starting generator state
+
+- generator can run out of fuel and needs to be refueled using the jerrycan, followed by pulling its starter cord to power it back on
+
+- when the generator runs out of fuel, the interior lights and fresnel lens switch off, but retain their previous switch states and they automatically return to their previous states once the generator is running again
+
+- added low-fuel monitoring (below 25%) and new events for tracking generator state, fuel level and low-fuel status (they aren't in use yet)
+
+- added a generic, reusable led-like text display using textmeshpro, with an amber glow effect, currently integrated into the generator to display its current state
+
+- added fresnel lens maintenance: dirt spots can appear randomly on the 16 flash panels using urp decal projectors, with a dedicated rendering layer to prevent dirt from projecting onto unrelated objects
+
+- the gamemanager can now periodically request fresnel lens maintenance, spawning dirt spots at predefined locations on different panels, dirt spots are reusable and deactivate once cleaned
+
+- added a grabbable cleaning cloth, which requires actual hand movement across the dirt's surface to progressively clean it, cleaning is disabled while the fresnel lens is on
+
+- added a new wrench model and a test bolt with a mounting frame
+
+- implemented a reusable wrench interaction system: the wrench can be grabbed normally, aligned with a bolt, latched onto it and rotated around its axis, to release it user needs pull away from the bolt
+
+- bolt rotation and threaded movement are synchronized with the wrench, allowing the bolt to move forwards or backwards depending on the direction of rotation, thread pitch and maximum travel are made configurable (note: now that i check the video on youtube, the video quality is too poor to tell the bolt is rotating properly, but you have my word)
+
+- boat can now detect collisions with obstacles, and upon impact its movement and water-following systems stop and it begins sinking
+
+- boat also activates a fire particle effect when it starts sinking, and deactivates itself after the sinking sequence finishes (currently set to like 3 seconds)
