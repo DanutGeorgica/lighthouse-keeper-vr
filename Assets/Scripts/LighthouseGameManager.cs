@@ -9,6 +9,9 @@ public class LighthouseGameManager : MonoBehaviour
 {
     public static LighthouseGameManager Instance { get; private set; }
 
+    private const string BeaconUnavailableBlockerId =
+        "BeaconUnavailable";
+
     // =========================================================
     // BEACON
     // =========================================================
@@ -26,11 +29,58 @@ public class LighthouseGameManager : MonoBehaviour
     [SerializeField] private bool isBeaconPowered;
 
     // =========================================================
+    // BEACON NAVIGATION CLEARANCE
+    // =========================================================
+
+    [Header("Beacon Navigation Clearance")]
+
+    [Tooltip("Frequency required to send the fleet-wide beacon clearance.")]
+    [SerializeField, Range(0, 6)]
+    private int beaconClearanceRequiredFrequency = 4;
+
+    [Tooltip("Transmission generated when the beacon becomes unavailable.")]
+    [SerializeField, TextArea(3, 5)]
+    private string beaconUnavailableMessage =
+        "This is a vessel near the lighthouse. Your beacon appears to be offline. Please restore illumination so we can continue safely.";
+
+    [Tooltip("The player's only response to the beacon restoration request.")]
+    [SerializeField, TextArea(1, 3)]
+    private string beaconClearanceResponse =
+        "Beacon restored. You may continue.";
+
+    [Header("Beacon Clearance Runtime Information")]
+    [SerializeField] private bool isBeaconClearanceGranted;
+
+    [SerializeField] private bool isBeaconClearanceRequestOutstanding;
+
+    private bool beaconNavigationInitialized;
+
+    public bool IsBeaconClearanceGranted =>
+        isBeaconClearanceGranted;
+
+    // =========================================================
     // FOGHORN
     // =========================================================
 
     [Header("Foghorn")]
     [SerializeField] private FoghornController foghornController;
+
+    // =========================================================
+    // FAULT SCHEDULING
+    // =========================================================
+
+    [Header("Fault Scheduling")]
+
+    [Tooltip(
+        "Central configuration for all automatically or manually " +
+        "triggered lighthouse faults."
+    )]
+    [SerializeField]
+    private LighthouseFaultDefinition[] faultDefinitions =
+        Array.Empty<LighthouseFaultDefinition>();
+
+    [Header("Fault Runtime Information")]
+    [SerializeField] private int activeFaultCount;
 
     // =========================================================
     // FRESNEL MAINTENANCE
@@ -39,20 +89,10 @@ public class LighthouseGameManager : MonoBehaviour
     [Header("Fresnel Maintenance")]
     [SerializeField] private FresnelDirtSpawner fresnelDirtSpawner;
 
-    [Tooltip("Enables automatic scheduling of Fresnel lens cleaning maintenance.")]
-    [SerializeField] private bool enableAutomaticFresnelMaintenance = true;
-
-    [Tooltip("Minimum time between completed maintenance and the next cleaning request, in seconds.")]
-    [SerializeField, Min(1f)] private float minimumFresnelMaintenanceInterval = 180f;
-
-    [Tooltip("Maximum time between completed maintenance and the next cleaning request, in seconds.")]
-    [SerializeField, Min(1f)] private float maximumFresnelMaintenanceInterval = 300f;
-
     [Header("Fresnel Maintenance Runtime Information")]
     [SerializeField] private bool isFresnelCleaningRequired;
-    [SerializeField] private float timeUntilNextFresnelMaintenance;
 
-    private float nextFresnelMaintenanceTime;
+    [SerializeField] private float timeUntilNextFresnelMaintenance;
 
     // =========================================================
     // GENERATOR
@@ -62,19 +102,31 @@ public class LighthouseGameManager : MonoBehaviour
     [SerializeField] private GeneratorController generatorController;
 
     [Header("Fuel Consumption (Litres per Minute)")]
-    [Tooltip("Fuel consumed by the running generator itself, even when no powered equipment is active.")]
+
+    [Tooltip(
+        "Fuel consumed by the running generator itself, " +
+        "even when no powered equipment is active."
+    )]
     [SerializeField, Min(0f)]
     private float generatorIdleFuelConsumptionPerMinute = 0.1f;
 
-    [Tooltip("Additional fuel consumed while the Fresnel lens is switched ON and powered.")]
+    [Tooltip(
+        "Additional fuel consumed while the Fresnel lens " +
+        "is switched ON and powered."
+    )]
     [SerializeField, Min(0f)]
     private float beaconFuelConsumptionPerMinute = 0.3f;
 
-    [Tooltip("Additional fuel consumed while the interior lights are switched ON and powered.")]
+    [Tooltip(
+        "Additional fuel consumed while the interior lights " +
+        "are switched ON and powered."
+    )]
     [SerializeField, Min(0f)]
     private float interiorLightsFuelConsumptionPerMinute = 0.1f;
 
-    [Tooltip("The generator is considered low on fuel below this percentage.")]
+    [Tooltip(
+        "The generator is considered low on fuel below this percentage."
+    )]
     [SerializeField, Range(0f, 1f)]
     private float generatorLowFuelThreshold = 0.25f;
 
@@ -122,7 +174,10 @@ public class LighthouseGameManager : MonoBehaviour
     [SerializeField, Range(0, 6)]
     private int radioFrequencyStartsAt = 3;
 
-    [Tooltip("Percentage chance of corrupting each character per frequency step of error.")]
+    [Tooltip(
+        "Percentage chance of corrupting each character " +
+        "per frequency step of error."
+    )]
     [SerializeField, Range(0f, 0.25f)]
     private float corruptionChancePerFrequencyStep = 0.10f;
 
@@ -132,12 +187,16 @@ public class LighthouseGameManager : MonoBehaviour
 
     [Header("Radio UI")]
     [SerializeField] private GameObject radioMessagePanel;
+
     [SerializeField] private TMP_Text radioMessageText;
+
     [SerializeField] private TMP_Text radioFrequencyText;
+
     [SerializeField] private TMP_Text[] radioResponseOptionTexts;
 
     [Header("Radio UI Colors")]
     [SerializeField] private Color normalResponseColor = Color.white;
+
     [SerializeField] private Color selectedResponseColor = Color.yellow;
 
     // =========================================================
@@ -153,14 +212,12 @@ public class LighthouseGameManager : MonoBehaviour
 
     [Header("Debug")]
     [SerializeField] private bool enableDebugLogs = true;
+
     [SerializeField] private bool queueMockRadioMessagesOnStart = true;
 
     // =========================================================
     // GAMEPLAY STATES
     // =========================================================
-
-    // These two states represent the player's switch/lever positions.
-    // They are intentionally retained during a generator power outage.
 
     public bool IsBeaconOn { get; private set; }
 
@@ -172,43 +229,30 @@ public class LighthouseGameManager : MonoBehaviour
 
     public bool AreInteriorLightsPowered => areInteriorLightsPowered;
 
-    // Fresnel maintenance state.
-
     public bool IsFresnelCleaningRequired =>
         isFresnelCleaningRequired;
 
     public float TimeUntilNextFresnelMaintenance =>
         timeUntilNextFresnelMaintenance;
 
-    // Generator state and fuel information.
-
     public GeneratorController.GeneratorState CurrentGeneratorState =>
         currentGeneratorState;
 
     public bool IsGeneratorRunning =>
-        currentGeneratorState == GeneratorController.GeneratorState.Running;
+        currentGeneratorState ==
+        GeneratorController.GeneratorState.Running;
 
     public float CurrentGeneratorFuel => currentGeneratorFuel;
 
     public float GeneratorFuelCapacity { get; private set; }
 
-    /// <summary>
-    /// Normalized fuel percentage, from 0 to 1.
-    /// Multiply by 100 to get a percentage from 0 to 100.
-    /// </summary>
     public float GeneratorFuelPercentage =>
         currentGeneratorFuelPercentage;
 
     public bool IsGeneratorLowOnFuel => isGeneratorLowOnFuel;
 
-    /// <summary>
-    /// Total current fuel consumption, including generator idle consumption
-    /// and all equipment currently powered by the generator.
-    /// </summary>
     public float GeneratorFuelConsumptionPerMinute =>
         currentGeneratorFuelConsumptionPerMinute;
-
-    // Radio state.
 
     public bool IsRadioOn { get; private set; }
 
@@ -236,10 +280,6 @@ public class LighthouseGameManager : MonoBehaviour
             ? CurrentRadioResponseOptions[SelectedRadioResponseIndex]
             : null;
 
-    /// <summary>
-    /// Returns the boat associated with the currently displayed radio message.
-    /// Returns null for ordinary radio messages.
-    /// </summary>
     public GameObject CurrentRadioTargetBoat =>
         currentRadioMessageData != null
             ? currentRadioMessageData.TargetBoat
@@ -247,8 +287,7 @@ public class LighthouseGameManager : MonoBehaviour
 
     private bool radioResponseAlreadySubmitted;
 
-    // Stores the currently distorted message and response options.
-    // Prevents random characters from changing when unrelated UI updates occur.
+    private bool startupInitializationCompleted;
 
     private string displayedRadioMessage = "";
 
@@ -256,7 +295,7 @@ public class LighthouseGameManager : MonoBehaviour
         Array.Empty<string>();
 
     // =========================================================
-    // RADIO MESSAGE QUEUE
+    // RADIO MESSAGE DATA
     // =========================================================
 
     private class RadioMessageData
@@ -267,11 +306,11 @@ public class LighthouseGameManager : MonoBehaviour
 
         public string[] ResponseOptions;
 
-        // Present only for boat-specific radio messages.
-
         public GameObject TargetBoat;
 
         public BoatRadioResponseOption[] BoatResponseActions;
+
+        public bool IsBeaconClearanceRequest;
 
         public bool IsBoatMessage =>
             BoatResponseActions != null;
@@ -281,26 +320,28 @@ public class LighthouseGameManager : MonoBehaviour
             int requiredFrequency,
             string[] responseOptions,
             GameObject targetBoat = null,
-            BoatRadioResponseOption[] boatResponseActions = null)
+            BoatRadioResponseOption[] boatResponseActions = null,
+            bool isBeaconClearanceRequest = false)
         {
             Message = message;
 
             RequiredFrequency = requiredFrequency;
 
-            ResponseOptions = (string[])responseOptions.Clone();
+            ResponseOptions =
+                (string[])responseOptions.Clone();
 
             TargetBoat = targetBoat;
 
             BoatResponseActions = boatResponseActions != null
                 ? (BoatRadioResponseOption[])boatResponseActions.Clone()
                 : null;
+
+            IsBeaconClearanceRequest = isBeaconClearanceRequest;
         }
     }
 
     private readonly Queue<RadioMessageData> pendingRadioMessages =
         new Queue<RadioMessageData>();
-
-    // Stores the complete context of the currently displayed message.
 
     private RadioMessageData currentRadioMessageData;
 
@@ -308,7 +349,7 @@ public class LighthouseGameManager : MonoBehaviour
     // EVENTS
     // =========================================================
 
-    // These events report the player's requested switch/lever states.
+    // Requested switch/lever states.
 
     public event Action<bool> BeaconPowerChanged;
 
@@ -316,7 +357,7 @@ public class LighthouseGameManager : MonoBehaviour
 
     public event Action<bool> InteriorLightsChanged;
 
-    // These events report whether the equipment is actually receiving power.
+    // Actual equipment power.
 
     public event Action<bool> BeaconPoweredChanged;
 
@@ -324,13 +365,13 @@ public class LighthouseGameManager : MonoBehaviour
 
     public event Action FoghornTriggered;
 
-    // Fresnel maintenance events.
+    // Fresnel maintenance.
 
     public event Action FresnelCleaningRequired;
 
     public event Action FresnelCleaningCompleted;
 
-    // Generator events forwarded from GeneratorController.
+    // Generator.
 
     public event Action<GeneratorController.GeneratorState>
         GeneratorStateChanged;
@@ -339,7 +380,13 @@ public class LighthouseGameManager : MonoBehaviour
 
     public event Action<bool> GeneratorLowFuelChanged;
 
-    // Radio events.
+    // Faults.
+
+    public event Action<string> FaultActivated;
+
+    public event Action<string> FaultResolved;
+
+    // Radio.
 
     public event Action<bool> RadioPowerChanged;
 
@@ -351,10 +398,10 @@ public class LighthouseGameManager : MonoBehaviour
 
     public event Action<string> RadioResponseSubmitted;
 
-    // Fired when a boat-specific radio response is successfully executed.
-
     public event Action<GameObject, BoatRadioResponseOption>
         BoatRadioResponseApplied;
+
+    public event Action BeaconNavigationClearanceGranted;
 
     // =========================================================
     // INITIALIZATION
@@ -378,10 +425,6 @@ public class LighthouseGameManager : MonoBehaviour
 
     private void OnEnable()
     {
-        // Subscribe to boat events.
-        // OnEnable runs before Start, so the GameManager is ready
-        // before the BoatSpawner begins spawning boats.
-
         if (boatSpawner != null)
         {
             boatSpawner.BoatWaitingForInstruction +=
@@ -406,58 +449,49 @@ public class LighthouseGameManager : MonoBehaviour
 
     private void Start()
     {
-        // Initialize generator tracking before the other gameplay systems.
-
         InitializeGeneratorTracking();
 
-        // Beacon startup configuration.
+        // Initialize fault definitions and their automatic schedules.
+        InitializeFaultSystem();
 
+        // Beacon startup configuration.
         ApplyBeaconSpeedStep(beaconSpeedStartsAt, false);
 
         ApplyBeaconState(beaconStartsOn, false);
 
-        // Interior lights always start ON as a requested switch state.
-        // They only illuminate when the generator is actually running.
-
+        // Interior lights start ON as a requested switch state.
         ApplyInteriorLights(true, false);
-
-        // Recalculate the total load after all startup switch states are applied.
 
         RecalculateGeneratorFuelConsumption();
 
         // Radio startup configuration.
-
         ApplyRadioFrequency(radioFrequencyStartsAt, false);
 
         ApplyRadioPower(radioStartsOn, false);
 
-        // Always display the radio interface.
-
         UpdateRadioUI();
 
-        // Queue test transmissions.
+        // The initial beacon state is now established.
+        // If it is unavailable at startup, the fleet starts blocked.
+        startupInitializationCompleted = true;
+
+        InitializeBeaconNavigationState();
 
         if (queueMockRadioMessagesOnStart)
         {
             QueueMockRadioMessages();
         }
-
-        // Initialize GameManager-owned Fresnel maintenance scheduling.
-
-        InitializeFresnelMaintenance();
     }
 
     private void Update()
     {
         UpdateGeneratorFuelConsumption();
 
-        UpdateFresnelMaintenance();
+        UpdateFaultScheduling();
     }
 
     private void OnDestroy()
     {
-        // Unsubscribe from generator events to avoid stale event subscriptions.
-
         if (generatorController != null)
         {
             generatorController.StateChanged -=
@@ -478,75 +512,464 @@ public class LighthouseGameManager : MonoBehaviour
     }
 
     // =========================================================
-    // BOAT RADIO EVENT HANDLERS
+    // FAULT SYSTEM INITIALIZATION
     // =========================================================
 
-    private void HandleBoatWaitingForInstruction(
-        GameObject boat,
-        Transform waypoint)
+    private void InitializeFaultSystem()
     {
-        if (boat == null || waypoint == null)
-            return;
-
-        BoatRadioEncounter encounter =
-            waypoint.GetComponent<BoatRadioEncounter>();
-
-        if (encounter == null)
+        if (fresnelDirtSpawner != null)
         {
-            Debug.LogWarning(
-                $"[GameManager] Waiting waypoint '{waypoint.name}' " +
-                "does not have a BoatRadioEncounter component. " +
-                "The boat will remain waiting.",
-                waypoint
-            );
-
-            return;
+            fresnelDirtSpawner.DirtSpotCleaned +=
+                HandleFresnelDirtSpotCleaned;
         }
 
-        ReceiveBoatRadioTransmission(
-            boat,
-            encounter
-        );
+        if (faultDefinitions == null)
+            faultDefinitions = Array.Empty<LighthouseFaultDefinition>();
+
+        HashSet<string> registeredIds =
+            new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (LighthouseFaultDefinition definition in faultDefinitions)
+        {
+            if (definition == null)
+                continue;
+
+            if (string.IsNullOrWhiteSpace(definition.FaultId))
+            {
+                Debug.LogError(
+                    "[GameManager] A fault definition has an empty Fault ID!",
+                    this
+                );
+
+                continue;
+            }
+
+            if (!registeredIds.Add(definition.FaultId))
+            {
+                Debug.LogError(
+                    $"[GameManager] Duplicate Fault ID: " +
+                    $"'{definition.FaultId}'. Fault IDs must be unique.",
+                    this
+                );
+
+                continue;
+            }
+
+            definition.SetActive(false);
+
+            if (definition.StartsActive)
+            {
+                TriggerFault(definition.FaultId);
+            }
+            else
+            {
+                ScheduleNextFault(definition);
+            }
+        }
+
+        UpdateFaultRuntimeInformation();
     }
 
-    private void HandleBoatRemoved(GameObject boat)
-    {
-        // If the boat whose message is currently displayed gets destroyed,
-        // remove that message and advance the queue.
+    // =========================================================
+    // FAULT SCHEDULING
+    // =========================================================
 
-        if (currentRadioMessageData == null ||
-            !currentRadioMessageData.IsBoatMessage)
+    private void UpdateFaultScheduling()
+    {
+        if (faultDefinitions == null)
+            return;
+
+        foreach (LighthouseFaultDefinition definition in faultDefinitions)
+        {
+            if (definition == null ||
+                !definition.IsEnabled ||
+                !definition.SpawnAutomatically ||
+                definition.IsActive)
+            {
+                continue;
+            }
+
+            if (Time.time < definition.NextSpawnTime)
+                continue;
+
+            TriggerFault(definition.FaultId);
+        }
+
+        UpdateFaultRuntimeInformation();
+    }
+
+    private void ScheduleNextFault(
+        LighthouseFaultDefinition definition)
+    {
+        if (definition == null ||
+            !definition.IsEnabled ||
+            !definition.SpawnAutomatically)
         {
             return;
         }
 
-        if (currentRadioMessageData.TargetBoat != boat)
-            return;
+        float interval = UnityEngine.Random.Range(
+            definition.MinimumInterval,
+            definition.MaximumInterval
+        );
+
+        definition.NextSpawnTime = Time.time + interval;
 
         if (enableDebugLogs)
         {
             Debug.Log(
-                "[GameManager] The boat associated with the current " +
-                "radio message was removed. Clearing its message.",
+                $"[GameManager] Fault '{definition.FaultId}' " +
+                $"scheduled in {interval:F0} seconds.",
                 this
             );
         }
-
-        ClearRadioMessage();
     }
 
-    private bool IsBoatTracked(GameObject boat)
+    // =========================================================
+    // FAULT ACTIVATION
+    // =========================================================
+
+    /// <summary>
+    /// Attempts to activate a configured fault by its ID.
+    /// Returns false if the fault is missing, disabled or already active.
+    /// </summary>
+    public bool TriggerFault(string faultId)
     {
-        if (boat == null || boatSpawner == null)
+        LighthouseFaultDefinition definition =
+            FindFaultDefinition(faultId);
+
+        if (definition == null)
+        {
+            Debug.LogWarning(
+                $"[GameManager] Cannot trigger fault '{faultId}': " +
+                "no matching fault definition exists.",
+                this
+            );
+
+            return false;
+        }
+
+        if (!definition.IsEnabled)
+        {
+            Log(
+                $"Fault '{faultId}' is disabled in its configuration."
+            );
+
+            return false;
+        }
+
+        if (definition.IsActive)
+        {
+            Log(
+                $"Fault '{faultId}' is already active."
+            );
+
+            return false;
+        }
+
+        bool wasFresnelRequired = isFresnelCleaningRequired;
+
+        // Built-in Fresnel spawning.
+        if (definition.SpawnMode ==
+            LighthouseFaultSpawnMode.FresnelDirtSpot)
+        {
+            if (fresnelDirtSpawner == null)
+            {
+                LogWarning(
+                    $"Cannot spawn '{faultId}': FresnelDirtSpawner is missing."
+                );
+
+                ScheduleNextFault(definition);
+                return false;
+            }
+
+            bool spawned =
+                fresnelDirtSpawner.SpawnRandomDirtSpot();
+
+            if (!spawned)
+            {
+                LogWarning(
+                    $"Could not spawn fault '{faultId}': " +
+                    "no available dirt spot was found."
+                );
+
+                ScheduleNextFault(definition);
+                return false;
+            }
+        }
+
+        // Register the fault before invoking its callback.
+        // This allows callback scripts to resolve it if necessary.
+        definition.SetActive(true);
+
+        // Optional configured activation action.
+        definition.InvokeActivated();
+
+        if (definition.AffectsBeacon)
+        {
+            ApplyBeaconOutputPower();
+        }
+
+        UpdateFaultRuntimeInformation();
+
+        if (!wasFresnelRequired && isFresnelCleaningRequired)
+        {
+            FresnelCleaningRequired?.Invoke();
+        }
+
+        FaultActivated?.Invoke(faultId);
+
+        Log($"Fault activated: '{faultId}'.");
+
+        return true;
+    }
+
+    // =========================================================
+    // FAULT RESOLUTION
+    // =========================================================
+
+    /// <summary>
+    /// Resolves an active fault and schedules its next occurrence
+    /// if automatic spawning is enabled.
+    /// </summary>
+    public bool ResolveFault(string faultId)
+    {
+        LighthouseFaultDefinition definition =
+            FindFaultDefinition(faultId);
+
+        if (definition == null)
+        {
+            Debug.LogWarning(
+                $"[GameManager] Cannot resolve fault '{faultId}': " +
+                "no matching fault definition exists.",
+                this
+            );
+
+            return false;
+        }
+
+        if (!definition.IsActive)
+        {
+            LogWarning(
+                $"Cannot resolve fault '{faultId}': it is not active."
+            );
+
+            return false;
+        }
+
+        bool wasFresnelRequired = isFresnelCleaningRequired;
+
+        definition.SetActive(false);
+
+        definition.InvokeResolved();
+
+        if (definition.AffectsBeacon)
+        {
+            ApplyBeaconOutputPower();
+        }
+
+        ScheduleNextFault(definition);
+
+        UpdateFaultRuntimeInformation();
+
+        if (wasFresnelRequired && !isFresnelCleaningRequired)
+        {
+            FresnelCleaningCompleted?.Invoke();
+        }
+
+        FaultResolved?.Invoke(faultId);
+
+        Log($"Fault resolved: '{faultId}'.");
+
+        return true;
+    }
+
+    /// <summary>
+    /// Convenience method for externally controlled beacon faults.
+    /// The requested fault must exist and have Affects Beacon enabled.
+    /// </summary>
+    public bool SetBeaconFault(string faultId, bool faulted)
+    {
+        LighthouseFaultDefinition definition =
+            FindFaultDefinition(faultId);
+
+        if (definition == null)
+        {
+            Debug.LogWarning(
+                $"[GameManager] Beacon fault '{faultId}' is not configured.",
+                this
+            );
+
+            return false;
+        }
+
+        if (!definition.AffectsBeacon)
+        {
+            Debug.LogWarning(
+                $"[GameManager] Fault '{faultId}' is not configured " +
+                "to affect beacon operation.",
+                this
+            );
+
+            return false;
+        }
+
+        return faulted
+            ? TriggerFault(faultId)
+            : ResolveFault(faultId);
+    }
+
+    public bool IsFaultActive(string faultId)
+    {
+        LighthouseFaultDefinition definition =
+            FindFaultDefinition(faultId);
+
+        return definition != null && definition.IsActive;
+    }
+
+    private LighthouseFaultDefinition FindFaultDefinition(string faultId)
+    {
+        if (string.IsNullOrWhiteSpace(faultId) ||
+            faultDefinitions == null)
+        {
+            return null;
+        }
+
+        foreach (LighthouseFaultDefinition definition in faultDefinitions)
+        {
+            if (definition == null)
+                continue;
+
+            if (string.Equals(
+                definition.FaultId,
+                faultId,
+                StringComparison.Ordinal))
+            {
+                return definition;
+            }
+        }
+
+        return null;
+    }
+
+    private bool HasActiveBeaconFaults()
+    {
+        if (faultDefinitions == null)
             return false;
 
-        for (int i = 0; i < boatSpawner.ActiveBoatCount; i++)
+        foreach (LighthouseFaultDefinition definition in faultDefinitions)
         {
-            if (boatSpawner.GetActiveBoat(i) == boat)
+            if (definition != null &&
+                definition.IsActive &&
+                definition.AffectsBeacon)
+            {
                 return true;
+            }
         }
 
         return false;
+    }
+
+    private void UpdateFaultRuntimeInformation()
+    {
+        activeFaultCount = 0;
+
+        bool fresnelRequired = false;
+
+        float nextFresnelTime = float.PositiveInfinity;
+
+        if (faultDefinitions != null)
+        {
+            foreach (LighthouseFaultDefinition definition in faultDefinitions)
+            {
+                if (definition == null)
+                    continue;
+
+                if (definition.IsActive)
+                    activeFaultCount++;
+
+                if (definition.SpawnMode !=
+                    LighthouseFaultSpawnMode.FresnelDirtSpot)
+                {
+                    continue;
+                }
+
+                if (definition.IsActive)
+                {
+                    fresnelRequired = true;
+                }
+                else if (definition.IsEnabled &&
+                         definition.SpawnAutomatically)
+                {
+                    nextFresnelTime = Mathf.Min(
+                        nextFresnelTime,
+                        definition.NextSpawnTime
+                    );
+                }
+            }
+        }
+
+        isFresnelCleaningRequired = fresnelRequired;
+
+        timeUntilNextFresnelMaintenance =
+            !fresnelRequired && !float.IsPositiveInfinity(nextFresnelTime)
+                ? Mathf.Max(0f, nextFresnelTime - Time.time)
+                : 0f;
+    }
+
+    // =========================================================
+    // FRESNEL MAINTENANCE EVENT
+    // =========================================================
+
+    private void HandleFresnelDirtSpotCleaned(
+        FresnelDirtSpot cleanedSpot)
+    {
+        // The overall maintenance task is complete only when no
+        // active dirt spots remain.
+
+        if (fresnelDirtSpawner != null &&
+            fresnelDirtSpawner.HasActiveDirtSpots)
+        {
+            return;
+        }
+
+        if (!isFresnelCleaningRequired)
+            return;
+
+        // Resolve every active fault using the built-in Fresnel
+        // dirt-spawning mode.
+        List<string> activeFresnelFaults = new List<string>();
+
+        if (faultDefinitions != null)
+        {
+            foreach (LighthouseFaultDefinition definition in faultDefinitions)
+            {
+                if (definition == null ||
+                    !definition.IsActive ||
+                    definition.SpawnMode !=
+                        LighthouseFaultSpawnMode.FresnelDirtSpot)
+                {
+                    continue;
+                }
+
+                activeFresnelFaults.Add(definition.FaultId);
+            }
+        }
+
+        foreach (string faultId in activeFresnelFaults)
+        {
+            ResolveFault(faultId);
+        }
+
+        if (enableDebugLogs)
+        {
+            Debug.Log(
+                $"[GameManager] Fresnel maintenance cleaning completed. " +
+                $"Last cleaned spot: " +
+                $"{(cleanedSpot != null ? cleanedSpot.name : "unknown")}.",
+                this
+            );
+        }
     }
 
     // =========================================================
@@ -566,28 +989,27 @@ public class LighthouseGameManager : MonoBehaviour
             return;
         }
 
-        // Subscribe to the generator's C# events.
-
         generatorController.StateChanged +=
             HandleGeneratorStateChanged;
 
         generatorController.FuelChanged +=
             HandleGeneratorFuelChanged;
 
-        // Read the initial values. GeneratorController initializes its fuel
-        // and state in Awake(), so these values are ready by this point.
+        currentGeneratorState =
+            generatorController.CurrentState;
 
-        currentGeneratorState = generatorController.CurrentState;
+        currentGeneratorFuel =
+            generatorController.CurrentFuel;
 
-        currentGeneratorFuel = generatorController.CurrentFuel;
+        GeneratorFuelCapacity =
+            generatorController.FuelCapacity;
 
-        GeneratorFuelCapacity = generatorController.FuelCapacity;
-
-        currentGeneratorFuelPercentage = GeneratorFuelCapacity > 0f
-            ? Mathf.Clamp01(currentGeneratorFuel / GeneratorFuelCapacity)
-            : 0f;
-
-        // Establish the initial low-fuel status without firing an event.
+        currentGeneratorFuelPercentage =
+            GeneratorFuelCapacity > 0f
+                ? Mathf.Clamp01(
+                    currentGeneratorFuel / GeneratorFuelCapacity
+                )
+                : 0f;
 
         isGeneratorLowOnFuel =
             currentGeneratorFuelPercentage < generatorLowFuelThreshold;
@@ -597,7 +1019,8 @@ public class LighthouseGameManager : MonoBehaviour
             Debug.Log(
                 $"[GameManager] Generator tracking initialized. " +
                 $"State: {currentGeneratorState}. " +
-                $"Fuel: {currentGeneratorFuel:F1}/{GeneratorFuelCapacity:F1} L. " +
+                $"Fuel: {currentGeneratorFuel:F1}/" +
+                $"{GeneratorFuelCapacity:F1} L. " +
                 $"Low fuel: {isGeneratorLowOnFuel}.",
                 this
             );
@@ -613,22 +1036,13 @@ public class LighthouseGameManager : MonoBehaviour
     {
         currentGeneratorState = newState;
 
-        // The switch states remain unchanged. Only the actual power supplied
-        // to the beacon and interior lights changes with generator availability.
-
         ApplyGeneratorPowerToConsumers();
 
         RecalculateGeneratorFuelConsumption();
 
         GeneratorStateChanged?.Invoke(newState);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Generator state updated: {newState}.",
-                this
-            );
-        }
+        Log($"Generator state updated: {newState}.");
     }
 
     private void HandleGeneratorFuelChanged(
@@ -641,35 +1055,28 @@ public class LighthouseGameManager : MonoBehaviour
 
         GeneratorFuelCapacity = fuelCapacity;
 
-        currentGeneratorFuelPercentage = fuelCapacity > 0f
-            ? Mathf.Clamp01(currentFuel / fuelCapacity)
-            : 0f;
+        currentGeneratorFuelPercentage =
+            fuelCapacity > 0f
+                ? Mathf.Clamp01(currentFuel / fuelCapacity)
+                : 0f;
 
         isGeneratorLowOnFuel =
             currentGeneratorFuelPercentage < generatorLowFuelThreshold;
-
-        // Forward the fuel update to any other interested gameplay systems.
 
         GeneratorFuelChanged?.Invoke(
             currentFuel,
             fuelCapacity
         );
 
-        // Only notify listeners when crossing the low-fuel threshold.
-
         if (wasLowOnFuel != isGeneratorLowOnFuel)
         {
             GeneratorLowFuelChanged?.Invoke(isGeneratorLowOnFuel);
 
-            if (enableDebugLogs)
-            {
-                Debug.Log(
-                    $"[GameManager] Generator low-fuel status changed to " +
-                    $"{isGeneratorLowOnFuel}. " +
-                    $"Fuel: {currentGeneratorFuelPercentage * 100f:F1}%.",
-                    this
-                );
-            }
+            Log(
+                $"Generator low-fuel status changed to " +
+                $"{isGeneratorLowOnFuel}. " +
+                $"Fuel: {currentGeneratorFuelPercentage * 100f:F1}%."
+            );
         }
     }
 
@@ -686,11 +1093,9 @@ public class LighthouseGameManager : MonoBehaviour
             return;
         }
 
-        // Convert the current combined load from litres/minute to the amount
-        // used during this frame.
-
         float fuelToConsume =
-            currentGeneratorFuelConsumptionPerMinute / 60f * Time.deltaTime;
+            currentGeneratorFuelConsumptionPerMinute / 60f *
+            Time.deltaTime;
 
         generatorController.ConsumeFuel(fuelToConsume);
     }
@@ -698,8 +1103,6 @@ public class LighthouseGameManager : MonoBehaviour
     private void RecalculateGeneratorFuelConsumption()
     {
         float totalConsumption = 0f;
-
-        // A running generator consumes some fuel even when no equipment is on.
 
         if (IsGeneratorRunning)
         {
@@ -730,155 +1133,6 @@ public class LighthouseGameManager : MonoBehaviour
     }
 
     // =========================================================
-    // FRESNEL MAINTENANCE
-    // =========================================================
-
-    private void InitializeFresnelMaintenance()
-    {
-        if (!enableAutomaticFresnelMaintenance)
-            return;
-
-        if (fresnelDirtSpawner == null)
-        {
-            if (enableDebugLogs)
-            {
-                Debug.LogWarning(
-                    "[GameManager] FresnelDirtSpawner reference is missing. " +
-                    "Automatic Fresnel maintenance is disabled.",
-                    this
-                );
-            }
-
-            return;
-        }
-
-        fresnelDirtSpawner.DirtSpotCleaned +=
-            HandleFresnelDirtSpotCleaned;
-
-        // Account for any dirt spots that might already be active in the scene.
-
-        isFresnelCleaningRequired =
-            fresnelDirtSpawner.HasActiveDirtSpots;
-
-        if (isFresnelCleaningRequired)
-        {
-            FresnelCleaningRequired?.Invoke();
-        }
-        else
-        {
-            ScheduleNextFresnelMaintenance();
-        }
-    }
-
-    private void UpdateFresnelMaintenance()
-    {
-        if (!enableAutomaticFresnelMaintenance ||
-            fresnelDirtSpawner == null ||
-            isFresnelCleaningRequired)
-        {
-            timeUntilNextFresnelMaintenance = 0f;
-            return;
-        }
-
-        timeUntilNextFresnelMaintenance = Mathf.Max(
-            0f,
-            nextFresnelMaintenanceTime - Time.time
-        );
-
-        if (Time.time < nextFresnelMaintenanceTime)
-            return;
-
-        // The GameManager decides WHEN maintenance happens.
-        // The spawner only activates one of its preconfigured dirt slots.
-
-        bool spawned = fresnelDirtSpawner.SpawnRandomDirtSpot();
-
-        if (spawned)
-        {
-            isFresnelCleaningRequired = true;
-
-            timeUntilNextFresnelMaintenance = 0f;
-
-            FresnelCleaningRequired?.Invoke();
-
-            if (enableDebugLogs)
-            {
-                Debug.Log(
-                    "[GameManager] Fresnel lens cleaning maintenance is now required.",
-                    this
-                );
-            }
-        }
-        else
-        {
-            // No available slot was found. Try again after another interval.
-
-            ScheduleNextFresnelMaintenance();
-        }
-    }
-
-    private void HandleFresnelDirtSpotCleaned(
-        FresnelDirtSpot cleanedSpot)
-    {
-        // The maintenance task is complete only when no dirt spots remain.
-
-        if (fresnelDirtSpawner != null &&
-            fresnelDirtSpawner.HasActiveDirtSpots)
-        {
-            return;
-        }
-
-        if (!isFresnelCleaningRequired)
-            return;
-
-        isFresnelCleaningRequired = false;
-
-        FresnelCleaningCompleted?.Invoke();
-
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Fresnel cleaning maintenance completed. " +
-                $"Cleaned: {(cleanedSpot != null ? cleanedSpot.name : "unknown spot")}.",
-                this
-            );
-        }
-
-        ScheduleNextFresnelMaintenance();
-    }
-
-    private void ScheduleNextFresnelMaintenance()
-    {
-        float minimum = Mathf.Max(
-            1f,
-            minimumFresnelMaintenanceInterval
-        );
-
-        float maximum = Mathf.Max(
-            minimum,
-            maximumFresnelMaintenanceInterval
-        );
-
-        float interval = UnityEngine.Random.Range(
-            minimum,
-            maximum
-        );
-
-        nextFresnelMaintenanceTime = Time.time + interval;
-
-        timeUntilNextFresnelMaintenance = interval;
-
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Next Fresnel cleaning maintenance scheduled in " +
-                $"{interval:F0} seconds.",
-                this
-            );
-        }
-    }
-
-    // =========================================================
     // BEACON POWER
     // =========================================================
 
@@ -901,7 +1155,7 @@ public class LighthouseGameManager : MonoBehaviour
     {
         bool stateChanged = IsBeaconOn != powered;
 
-        // Remember the physical key-switch position, even without generator power.
+        // Remember the physical switch position, even during outages.
 
         IsBeaconOn = powered;
 
@@ -912,28 +1166,25 @@ public class LighthouseGameManager : MonoBehaviour
         if (notify && stateChanged)
             BeaconPowerChanged?.Invoke(powered);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Beacon switch is now {(powered ? "ON" : "OFF")}. " +
-                $"Actual power: {(isBeaconPowered ? "ON" : "OFF")}.",
-                this
-            );
-        }
+        Log(
+            $"Beacon switch is now {(powered ? "ON" : "OFF")}. " +
+            $"Actual power: {(isBeaconPowered ? "ON" : "OFF")}."
+        );
     }
 
     private void ApplyBeaconOutputPower()
     {
-        bool shouldBePowered = IsBeaconOn && IsGeneratorRunning;
+        bool wasPowered = isBeaconPowered;
 
-        bool powerStateChanged = isBeaconPowered != shouldBePowered;
+        bool shouldBePowered =
+            IsBeaconOn &&
+            IsGeneratorRunning &&
+            !HasActiveBeaconFaults();
 
         isBeaconPowered = shouldBePowered;
 
         if (lighthouseBeacon != null)
         {
-            // Apply even when the value has not changed, ensuring synchronization.
-
             lighthouseBeacon.SetPowered(shouldBePowered);
         }
         else if (IsBeaconOn)
@@ -944,19 +1195,157 @@ public class LighthouseGameManager : MonoBehaviour
             );
         }
 
+        bool powerStateChanged = wasPowered != isBeaconPowered;
+
         if (powerStateChanged)
         {
             BeaconPoweredChanged?.Invoke(isBeaconPowered);
 
-            if (enableDebugLogs)
-            {
-                Debug.Log(
-                    $"[GameManager] Beacon actual power is now " +
-                    $"{(isBeaconPowered ? "ON" : "OFF")}.",
-                    this
-                );
-            }
+            Log(
+                $"Beacon actual power is now " +
+                $"{(isBeaconPowered ? "ON" : "OFF")}."
+            );
         }
+
+        // After startup, every change in actual beacon power must
+        // update the fleet-wide navigation restriction.
+        if (startupInitializationCompleted)
+        {
+            if (wasPowered && !isBeaconPowered)
+            {
+                // A new outage invalidates any previous clearance.
+                isBeaconClearanceGranted = false;
+            }
+
+            UpdateBeaconNavigationRestriction();
+        }
+    }
+
+    // =========================================================
+    // BEACON NAVIGATION RESTRICTION
+    // =========================================================
+
+    private void InitializeBeaconNavigationState()
+    {
+        beaconNavigationInitialized = true;
+
+        // At game start, an already operational beacon does not
+        // require the player to send a separate clearance.
+        isBeaconClearanceGranted = isBeaconPowered;
+
+        UpdateBeaconNavigationRestriction();
+
+        Log(
+            $"Initial beacon navigation state. " +
+            $"Operational: {isBeaconPowered}. " +
+            $"Clearance granted: {isBeaconClearanceGranted}."
+        );
+    }
+
+    private void UpdateBeaconNavigationRestriction()
+    {
+        bool shouldBlockFleet =
+            !isBeaconPowered ||
+            !isBeaconClearanceGranted;
+
+        if (boatSpawner != null)
+        {
+            boatSpawner.SetGlobalMovementBlocker(
+                BeaconUnavailableBlockerId,
+                shouldBlockFleet
+            );
+        }
+        else if (shouldBlockFleet)
+        {
+            LogWarning(
+                "Beacon navigation restriction is active, " +
+                "but BoatSpawner is not assigned."
+            );
+        }
+
+        if (shouldBlockFleet)
+        {
+            QueueBeaconClearanceRequest();
+        }
+    }
+
+    private void QueueBeaconClearanceRequest()
+    {
+        if (isBeaconClearanceGranted ||
+            isBeaconClearanceRequestOutstanding)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(beaconUnavailableMessage) ||
+            string.IsNullOrWhiteSpace(beaconClearanceResponse))
+        {
+            LogWarning(
+                "Beacon clearance message or response text is empty."
+            );
+
+            return;
+        }
+
+        RadioMessageData message = new RadioMessageData(
+            beaconUnavailableMessage,
+            beaconClearanceRequiredFrequency,
+            new string[]
+            {
+                beaconClearanceResponse
+            },
+            isBeaconClearanceRequest: true
+        );
+
+        pendingRadioMessages.Enqueue(message);
+
+        isBeaconClearanceRequestOutstanding = true;
+
+        Log(
+            "Beacon clearance request queued. " +
+            $"Required frequency: {beaconClearanceRequiredFrequency}."
+        );
+
+        DisplayNextRadioMessage();
+    }
+
+    private bool ApplyBeaconClearanceResponse()
+    {
+        // The player cannot grant clearance while the beacon is unavailable.
+
+        if (!isBeaconPowered)
+        {
+            LogWarning(
+                "Beacon clearance rejected: the lighthouse light " +
+                "is still unavailable. Restore it before transmitting clearance."
+            );
+
+            // Remove and requeue the request so it appears again.
+            // If other transmissions are waiting, normal queue order is respected.
+
+            isBeaconClearanceRequestOutstanding = false;
+
+            ClearRadioMessage();
+
+            QueueBeaconClearanceRequest();
+
+            return false;
+        }
+
+        isBeaconClearanceGranted = true;
+
+        isBeaconClearanceRequestOutstanding = false;
+
+        UpdateBeaconNavigationRestriction();
+
+        BeaconNavigationClearanceGranted?.Invoke();
+
+        Log(
+            "Beacon clearance granted. All boats without other " +
+            "active movement blockers may continue."
+        );
+
+        return true;
     }
 
     // =========================================================
@@ -997,13 +1386,7 @@ public class LighthouseGameManager : MonoBehaviour
         if (notify && stateChanged)
             BeaconSpeedChanged?.Invoke(step);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Beacon speed set to step {step + 1}.",
-                this
-            );
-        }
+        Log($"Beacon speed set to step {step + 1}.");
     }
 
     // =========================================================
@@ -1014,11 +1397,7 @@ public class LighthouseGameManager : MonoBehaviour
     {
         if (foghornController == null)
         {
-            Debug.LogWarning(
-                "[GameManager] FoghornController reference is missing!",
-                this
-            );
-
+            LogWarning("FoghornController reference is missing.");
             return;
         }
 
@@ -1029,10 +1408,7 @@ public class LighthouseGameManager : MonoBehaviour
 
         FoghornTriggered?.Invoke();
 
-        if (enableDebugLogs)
-        {
-            Debug.Log("[GameManager] Foghorn activated.", this);
-        }
+        Log("Foghorn activated.");
     }
 
     // =========================================================
@@ -1059,15 +1435,10 @@ public class LighthouseGameManager : MonoBehaviour
         if (notify && stateChanged)
             InteriorLightsChanged?.Invoke(powered);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Interior light switch is now " +
-                $"{(powered ? "ON" : "OFF")}. " +
-                $"Actual power: {(areInteriorLightsPowered ? "ON" : "OFF")}.",
-                this
-            );
-        }
+        Log(
+            $"Interior light switch is now {(powered ? "ON" : "OFF")}. " +
+            $"Actual power: {(areInteriorLightsPowered ? "ON" : "OFF")}."
+        );
     }
 
     private void ApplyInteriorLightsOutputPower()
@@ -1095,14 +1466,10 @@ public class LighthouseGameManager : MonoBehaviour
                 areInteriorLightsPowered
             );
 
-            if (enableDebugLogs)
-            {
-                Debug.Log(
-                    $"[GameManager] Interior lights actual power is now " +
-                    $"{(areInteriorLightsPowered ? "ON" : "OFF")}.",
-                    this
-                );
-            }
+            Log(
+                $"Interior lights actual power is now " +
+                $"{(areInteriorLightsPowered ? "ON" : "OFF")}."
+            );
         }
     }
 
@@ -1128,12 +1495,8 @@ public class LighthouseGameManager : MonoBehaviour
 
         IsRadioOn = powered;
 
-        // Update physical power indicator.
-
         if (radioPowerIndicatorLight != null)
             radioPowerIndicatorLight.enabled = powered;
-
-        // Display a queued message when power becomes available.
 
         if (powered)
             DisplayNextRadioMessage();
@@ -1143,13 +1506,7 @@ public class LighthouseGameManager : MonoBehaviour
         if (notify && stateChanged)
             RadioPowerChanged?.Invoke(powered);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Radio is now {(powered ? "ON" : "OFF")}.",
-                this
-            );
-        }
+        Log($"Radio is now {(powered ? "ON" : "OFF")}.");
     }
 
     // =========================================================
@@ -1170,8 +1527,6 @@ public class LighthouseGameManager : MonoBehaviour
 
         CurrentRadioFrequency = frequency;
 
-        // Regenerate all distorted radio text only when frequency changes.
-
         RegenerateDisplayedRadioText();
 
         UpdateRadioUI();
@@ -1179,13 +1534,7 @@ public class LighthouseGameManager : MonoBehaviour
         if (notify && stateChanged)
             RadioFrequencyChanged?.Invoke(frequency);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Radio frequency set to {frequency}.",
-                this
-            );
-        }
+        Log($"Radio frequency set to {frequency}.");
     }
 
     // =========================================================
@@ -1202,35 +1551,24 @@ public class LighthouseGameManager : MonoBehaviour
     {
         if (string.IsNullOrWhiteSpace(message))
         {
-            Debug.LogWarning(
-                "[GameManager] Received an empty radio message!",
-                this
-            );
-
+            LogWarning("Received an empty radio message.");
             return;
         }
 
         if (responseOptions == null || responseOptions.Length == 0)
         {
-            Debug.LogWarning(
-                "[GameManager] Radio message has no response options!",
-                this
-            );
-
+            LogWarning("Radio message has no response options.");
             return;
         }
 
         if (requiredFrequency < 0 || requiredFrequency > 6)
         {
-            Debug.LogWarning(
-                "[GameManager] Required frequency must be between 0 and 6.",
-                this
+            LogWarning(
+                "Radio message required frequency must be between 0 and 6."
             );
 
             return;
         }
-
-        // Always enqueue messages, even when the radio is OFF.
 
         RadioMessageData newMessage = new RadioMessageData(
             message,
@@ -1240,23 +1578,19 @@ public class LighthouseGameManager : MonoBehaviour
 
         pendingRadioMessages.Enqueue(newMessage);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Radio message queued. " +
-                $"Required frequency: {requiredFrequency}. " +
-                $"Queue size: {pendingRadioMessages.Count}",
-                this
-            );
-        }
+        Log(
+            $"Radio message queued. " +
+            $"Required frequency: {requiredFrequency}. " +
+            $"Queue size: {pendingRadioMessages.Count}."
+        );
 
         DisplayNextRadioMessage();
     }
 
     /// <summary>
     /// Prepares and queues a boat-specific radio transmission.
-    /// The selected message, response phrases, response actions,
-    /// and target boat are stored together.
+    /// The chosen message, response phrases, response actions and boat
+    /// reference are stored together.
     /// </summary>
     public void ReceiveBoatRadioTransmission(
         GameObject targetBoat,
@@ -1264,10 +1598,8 @@ public class LighthouseGameManager : MonoBehaviour
     {
         if (targetBoat == null || encounter == null)
         {
-            Debug.LogWarning(
-                "[GameManager] Cannot receive boat transmission: " +
-                "boat or encounter reference is missing.",
-                this
+            LogWarning(
+                "Cannot receive boat transmission: boat or encounter is missing."
             );
 
             return;
@@ -1275,9 +1607,8 @@ public class LighthouseGameManager : MonoBehaviour
 
         if (!IsBoatTracked(targetBoat))
         {
-            Debug.LogWarning(
-                "[GameManager] Target boat is not tracked by BoatSpawner.",
-                this
+            LogWarning(
+                "Target boat is not tracked by BoatSpawner."
             );
 
             return;
@@ -1301,10 +1632,8 @@ public class LighthouseGameManager : MonoBehaviour
 
         if (requiredFrequency < 0 || requiredFrequency > 6)
         {
-            Debug.LogError(
-                $"[GameManager] Encounter '{encounter.name}' " +
-                "produced an invalid required frequency.",
-                encounter
+            LogWarning(
+                $"Encounter '{encounter.name}' produced an invalid frequency."
             );
 
             return;
@@ -1315,10 +1644,8 @@ public class LighthouseGameManager : MonoBehaviour
             responseTexts.Length == 0 ||
             responseTexts.Length != responseActions.Length)
         {
-            Debug.LogError(
-                $"[GameManager] Encounter '{encounter.name}' " +
-                "produced invalid response data.",
-                encounter
+            LogWarning(
+                $"Encounter '{encounter.name}' produced invalid response data."
             );
 
             return;
@@ -1334,32 +1661,38 @@ public class LighthouseGameManager : MonoBehaviour
 
         pendingRadioMessages.Enqueue(newMessage);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Boat transmission queued. " +
-                $"Boat: {targetBoat.name}. " +
-                $"Encounter: {encounter.name}. " +
-                $"Required frequency: {requiredFrequency}. " +
-                $"Queue size: {pendingRadioMessages.Count}.",
-                this
-            );
-        }
+        Log(
+            $"Boat transmission queued. " +
+            $"Boat: {targetBoat.name}. " +
+            $"Encounter: {encounter.name}. " +
+            $"Required frequency: {requiredFrequency}. " +
+            $"Queue size: {pendingRadioMessages.Count}."
+        );
 
         DisplayNextRadioMessage();
     }
 
+    private bool IsBoatTracked(GameObject boat)
+    {
+        if (boat == null || boatSpawner == null)
+            return false;
+
+        for (int i = 0; i < boatSpawner.ActiveBoatCount; i++)
+        {
+            if (boatSpawner.GetActiveBoat(i) == boat)
+                return true;
+        }
+
+        return false;
+    }
+
     private void DisplayNextRadioMessage()
     {
-        // Cannot display a message without power.
-
         if (!IsRadioOn)
         {
             UpdateRadioUI();
             return;
         }
-
-        // Do not replace a message currently being handled.
 
         if (CurrentRadioMessage != null)
         {
@@ -1369,9 +1702,7 @@ public class LighthouseGameManager : MonoBehaviour
 
         RadioMessageData nextMessage = null;
 
-        // Find the next valid message.
-        // Boat messages belonging to removed boats are skipped.
-
+        // Skip boat messages whose target boats have been removed.
         while (pendingRadioMessages.Count > 0)
         {
             RadioMessageData candidate =
@@ -1380,14 +1711,10 @@ public class LighthouseGameManager : MonoBehaviour
             if (candidate.IsBoatMessage &&
                 !IsBoatTracked(candidate.TargetBoat))
             {
-                if (enableDebugLogs)
-                {
-                    Debug.Log(
-                        "[GameManager] Skipping queued boat message: " +
-                        "its target boat is no longer active.",
-                        this
-                    );
-                }
+                Log(
+                    "Skipping queued boat message because its target " +
+                    "boat is no longer active."
+                );
 
                 continue;
             }
@@ -1396,17 +1723,14 @@ public class LighthouseGameManager : MonoBehaviour
             break;
         }
 
-        // Nothing valid remains in the queue.
-
         if (nextMessage == null)
         {
             currentRadioMessageData = null;
 
             UpdateRadioUI();
+
             return;
         }
-
-        // Store the complete message context, including its target boat.
 
         currentRadioMessageData = nextMessage;
 
@@ -1421,8 +1745,6 @@ public class LighthouseGameManager : MonoBehaviour
 
         radioResponseAlreadySubmitted = false;
 
-        // Generate distorted versions of the message and responses.
-
         RegenerateDisplayedRadioText();
 
         UpdateRadioUI();
@@ -1432,25 +1754,24 @@ public class LighthouseGameManager : MonoBehaviour
             (string[])CurrentRadioResponseOptions.Clone()
         );
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Displaying radio message. " +
-                $"Required frequency: {RequiredRadioFrequency}. " +
-                $"Target boat: " +
-                $"{(nextMessage.TargetBoat != null ? nextMessage.TargetBoat.name : "None")}.",
-                this
-            );
-        }
+        Log(
+            $"Displaying radio message. " +
+            $"Required frequency: {RequiredRadioFrequency}. " +
+            $"Target boat: " +
+            $"{(nextMessage.TargetBoat != null ? nextMessage.TargetBoat.name : "None")}. " +
+            $"Beacon clearance request: {nextMessage.IsBeaconClearanceRequest}."
+        );
     }
 
     public void ClearRadioMessage()
     {
+        bool wasBeaconClearanceRequest =
+            currentRadioMessageData != null &&
+            currentRadioMessageData.IsBeaconClearanceRequest;
+
         CurrentRadioMessage = null;
 
         RequiredRadioFrequency = 0;
-
-        // Clear all boat-specific message context.
 
         currentRadioMessageData = null;
 
@@ -1464,19 +1785,75 @@ public class LighthouseGameManager : MonoBehaviour
 
         radioResponseAlreadySubmitted = false;
 
-        RadioResponseSelectionChanged?.Invoke(-1);
+        // If a clearance message was manually cleared before approval,
+        // allow the GameManager to queue it again.
+        if (wasBeaconClearanceRequest &&
+            !isBeaconClearanceGranted)
+        {
+            isBeaconClearanceRequestOutstanding = false;
+        }
 
-        // Automatically display the next queued message, if available.
+        RadioResponseSelectionChanged?.Invoke(-1);
 
         DisplayNextRadioMessage();
 
-        if (enableDebugLogs)
+        // Recreate a cleared beacon request if clearance is still required.
+        if (wasBeaconClearanceRequest &&
+            !isBeaconClearanceGranted)
         {
-            Debug.Log(
-                "[GameManager] Current radio message cleared.",
-                this
-            );
+            QueueBeaconClearanceRequest();
         }
+
+        Log("Current radio message cleared.");
+    }
+
+    // =========================================================
+    // BOAT RADIO EVENT HANDLERS
+    // =========================================================
+
+    private void HandleBoatWaitingForInstruction(
+        GameObject boat,
+        Transform waypoint)
+    {
+        if (boat == null || waypoint == null)
+            return;
+
+        BoatRadioEncounter encounter =
+            waypoint.GetComponent<BoatRadioEncounter>();
+
+        if (encounter == null)
+        {
+            LogWarning(
+                $"Waiting waypoint '{waypoint.name}' has no " +
+                "BoatRadioEncounter component. The boat will remain waiting."
+            );
+
+            return;
+        }
+
+        ReceiveBoatRadioTransmission(
+            boat,
+            encounter
+        );
+    }
+
+    private void HandleBoatRemoved(GameObject boat)
+    {
+        if (currentRadioMessageData == null ||
+            !currentRadioMessageData.IsBoatMessage)
+        {
+            return;
+        }
+
+        if (currentRadioMessageData.TargetBoat != boat)
+            return;
+
+        Log(
+            "The boat associated with the current radio message was removed. " +
+            "Clearing its message."
+        );
+
+        ClearRadioMessage();
     }
 
     // =========================================================
@@ -1494,11 +1871,7 @@ public class LighthouseGameManager : MonoBehaviour
         if (optionIndex < 0 ||
             optionIndex >= CurrentRadioResponseOptions.Length)
         {
-            Debug.LogWarning(
-                "[GameManager] Invalid radio response option index!",
-                this
-            );
-
+            LogWarning("Invalid radio response option index.");
             return;
         }
 
@@ -1508,26 +1881,17 @@ public class LighthouseGameManager : MonoBehaviour
 
         RadioResponseSelectionChanged?.Invoke(optionIndex);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Selected response: {SelectedRadioResponse}",
-                this
-            );
-        }
+        Log($"Selected response: {SelectedRadioResponse}");
     }
 
     // =========================================================
     // BOAT RADIO RESPONSE ACTIONS
     // =========================================================
 
-    /// <summary>
-    /// Executes the gameplay action associated with a selected boat response.
-    /// Ordinary radio messages do not trigger boat actions.
-    /// </summary>
     private bool ApplySelectedBoatRadioResponse(int optionIndex)
     {
-        // Ordinary radio messages do not control boats.
+        // Ordinary messages and fleet-wide clearance messages
+        // do not use boat encounter response actions.
 
         if (currentRadioMessageData == null ||
             !currentRadioMessageData.IsBoatMessage)
@@ -1538,14 +1902,10 @@ public class LighthouseGameManager : MonoBehaviour
         GameObject targetBoat =
             currentRadioMessageData.TargetBoat;
 
-        // Ensure that the target boat still exists and is tracked.
-
         if (!IsBoatTracked(targetBoat))
         {
-            Debug.LogWarning(
-                "[GameManager] Cannot execute response: " +
-                "the target boat is no longer active.",
-                this
+            LogWarning(
+                "Cannot execute boat response: target boat is no longer active."
             );
 
             return false;
@@ -1558,11 +1918,7 @@ public class LighthouseGameManager : MonoBehaviour
             optionIndex < 0 ||
             optionIndex >= responses.Length)
         {
-            Debug.LogError(
-                "[GameManager] Invalid boat response action index!",
-                this
-            );
-
+            LogWarning("Invalid boat response action index.");
             return false;
         }
 
@@ -1570,11 +1926,7 @@ public class LighthouseGameManager : MonoBehaviour
 
         if (response == null)
         {
-            Debug.LogError(
-                "[GameManager] Selected boat response is missing!",
-                this
-            );
-
+            LogWarning("Selected boat response is missing.");
             return false;
         }
 
@@ -1584,24 +1936,25 @@ public class LighthouseGameManager : MonoBehaviour
         {
             case BoatRadioResponseAction.KeepWaiting:
 
-                // The boat remains at its current waiting point.
-
                 succeeded = true;
                 break;
 
             case BoatRadioResponseAction.AssignRoute:
 
-                succeeded = response.RouteToAssign != null &&
-                            boatSpawner.AssignRouteToBoat(
-                                targetBoat,
-                                response.RouteToAssign
-                            );
+                succeeded =
+                    response.RouteToAssign != null &&
+                    boatSpawner.AssignRouteToBoat(
+                        targetBoat,
+                        response.RouteToAssign
+                    );
 
                 break;
 
             case BoatRadioResponseAction.ResumeCurrentRoute:
 
-                succeeded = boatSpawner.ResumeBoatRoute(targetBoat);
+                succeeded =
+                    boatSpawner.ResumeBoatRoute(targetBoat);
+
                 break;
 
             default:
@@ -1612,11 +1965,10 @@ public class LighthouseGameManager : MonoBehaviour
 
         if (!succeeded)
         {
-            Debug.LogWarning(
-                $"[GameManager] Could not execute response " +
+            LogWarning(
+                $"Could not execute response " +
                 $"'{CurrentRadioResponseOptions[optionIndex]}' " +
-                $"for boat '{targetBoat.name}'.",
-                this
+                $"for boat '{targetBoat.name}'."
             );
 
             return false;
@@ -1627,17 +1979,13 @@ public class LighthouseGameManager : MonoBehaviour
             response
         );
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Boat response executed. " +
-                $"Boat: {targetBoat.name}. " +
-                $"Action: {response.Action}. " +
-                $"Route: " +
-                $"{(response.RouteToAssign != null ? response.RouteToAssign.name : "None")}.",
-                this
-            );
-        }
+        Log(
+            $"Boat response executed. " +
+            $"Boat: {targetBoat.name}. " +
+            $"Action: {response.Action}. " +
+            $"Route: " +
+            $"{(response.RouteToAssign != null ? response.RouteToAssign.name : "None")}."
+        );
 
         return true;
     }
@@ -1653,11 +2001,7 @@ public class LighthouseGameManager : MonoBehaviour
 
         if (CurrentRadioMessage == null)
         {
-            Debug.LogWarning(
-                "[GameManager] No radio message to respond to!",
-                this
-            );
-
+            LogWarning("No radio message to respond to.");
             return;
         }
 
@@ -1668,53 +2012,43 @@ public class LighthouseGameManager : MonoBehaviour
 
         if (!IsRadioFrequencyCorrect)
         {
-            if (enableDebugLogs)
-            {
-                Debug.LogWarning(
-                    "[GameManager] Cannot transmit: incorrect radio frequency!",
-                    this
-                );
-            }
+            LogWarning(
+                "Cannot transmit: incorrect radio frequency."
+            );
 
             return;
         }
 
         if (SelectedRadioResponse == null)
         {
-            Debug.LogWarning(
-                "[GameManager] No radio response selected!",
-                this
-            );
-
+            LogWarning("No radio response selected.");
             return;
         }
 
         string response = SelectedRadioResponse;
 
-        // Execute the selected boat action before completing the message.
-        // Ordinary radio messages simply pass through.
-
-        if (!ApplySelectedBoatRadioResponse(
-            SelectedRadioResponseIndex))
+        // Beacon clearance has its own global validation.
+        if (currentRadioMessageData != null &&
+            currentRadioMessageData.IsBeaconClearanceRequest)
         {
-            return;
+            if (!ApplyBeaconClearanceResponse())
+                return;
+        }
+        else
+        {
+            // Boat-specific response.
+            if (!ApplySelectedBoatRadioResponse(
+                SelectedRadioResponseIndex))
+            {
+                return;
+            }
         }
 
         radioResponseAlreadySubmitted = true;
 
-        // Notify other gameplay systems.
-
         RadioResponseSubmitted?.Invoke(response);
 
-        if (enableDebugLogs)
-        {
-            Debug.Log(
-                $"[GameManager] Radio response sent: {response}",
-                this
-            );
-        }
-
-        // Finish the current message and display the next one.
+        Log($"Radio response sent: {response}");
 
         ClearRadioMessage();
     }
@@ -1734,12 +2068,8 @@ public class LighthouseGameManager : MonoBehaviour
             return;
         }
 
-        // Generate the incoming message's distorted display text.
-
         displayedRadioMessage =
             GetDistortedMessage(CurrentRadioMessage);
-
-        // Generate distorted display text for each response option.
 
         displayedRadioResponseOptions =
             new string[CurrentRadioResponseOptions.Length];
@@ -1789,8 +2119,6 @@ public class LighthouseGameManager : MonoBehaviour
                 replacementCharacters = digits;
             else
                 continue;
-
-            // Random chance to corrupt this character.
 
             if (UnityEngine.Random.value >= corruptionChance)
                 continue;
@@ -1899,7 +2227,8 @@ public class LighthouseGameManager : MonoBehaviour
                 i < CurrentRadioResponseOptions.Length;
 
             optionText.text =
-                optionExists && i < displayedRadioResponseOptions.Length
+                optionExists &&
+                i < displayedRadioResponseOptions.Length
                     ? displayedRadioResponseOptions[i]
                     : "";
 
@@ -1916,8 +2245,6 @@ public class LighthouseGameManager : MonoBehaviour
 
     private void QueueMockRadioMessages()
     {
-        // MESSAGE 1 — Required frequency: 5
-
         ReceiveRadioMessage(
             "This is fishing vessel 04. We are approaching the western channel. Visibility is deteriorating. Requesting navigation instructions.",
             5,
@@ -1928,8 +2255,6 @@ public class LighthouseGameManager : MonoBehaviour
                 "Remain outside the channel until visibility improves."
             }
         );
-
-        // MESSAGE 2 — Required frequency: 1
 
         ReceiveRadioMessage(
             "Lighthouse keeper, this is cargo vessel 12. We have spotted unusual debris near the southern reef. Is the passage safe?",
@@ -1942,8 +2267,6 @@ public class LighthouseGameManager : MonoBehaviour
             }
         );
 
-        // MESSAGE 3 — Required frequency: 3
-
         ReceiveRadioMessage(
             "This is coastal patrol. We are requesting confirmation that the lighthouse beacon is operational.",
             3,
@@ -1955,10 +2278,30 @@ public class LighthouseGameManager : MonoBehaviour
             }
         );
 
+        Log("Three mock radio transmissions queued.");
+    }
+
+    // =========================================================
+    // LOGGING
+    // =========================================================
+
+    private void Log(string message)
+    {
         if (enableDebugLogs)
         {
             Debug.Log(
-                "[GameManager] Three mock radio transmissions queued.",
+                $"[GameManager] {message}",
+                this
+            );
+        }
+    }
+
+    private void LogWarning(string message)
+    {
+        if (enableDebugLogs)
+        {
+            Debug.LogWarning(
+                $"[GameManager] {message}",
                 this
             );
         }

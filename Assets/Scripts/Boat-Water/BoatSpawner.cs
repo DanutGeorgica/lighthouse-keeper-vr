@@ -65,6 +65,9 @@ public class BoatSpawner : MonoBehaviour
     private readonly List<BoatEntry> activeBoats =
         new List<BoatEntry>();
 
+    private readonly HashSet<string> globalMovementBlockers =
+        new HashSet<string>();
+
     private int nextSpawnPointIndex;
     private int spawnSequence;
 
@@ -370,6 +373,16 @@ public class BoatSpawner : MonoBehaviour
 
         activeBoats.Add(entry);
 
+        // Apply all currently active global movement restrictions.
+        // This is important when a boat spawns during a lighthouse outage.
+        foreach (string blockerId in globalMovementBlockers)
+        {
+            movement.SetMovementBlocker(
+                blockerId,
+                true
+            );
+        }
+
         // All dependencies and event subscriptions are ready.
         boat.SetActive(true);
 
@@ -519,6 +532,52 @@ public class BoatSpawner : MonoBehaviour
     // =========================================================
     // EXTERNAL ROUTE CONTROL
     // =========================================================
+
+
+    /// <summary>
+    /// Adds or removes a movement blocker for every boat currently spawned.
+    /// Newly spawned boats inherit all active global blockers.
+    /// </summary>
+    public void SetGlobalMovementBlocker(
+        string blockerId,
+        bool blocked)
+    {
+        if (string.IsNullOrWhiteSpace(blockerId))
+        {
+            Debug.LogWarning(
+                "[BoatSpawner] Global movement blocker ID cannot be empty!",
+                this
+            );
+
+            return;
+        }
+
+        bool changed = blocked
+            ? globalMovementBlockers.Add(blockerId)
+            : globalMovementBlockers.Remove(blockerId);
+
+        if (!changed)
+            return;
+
+        // Apply the change to every currently tracked boat.
+        foreach (BoatEntry entry in activeBoats)
+        {
+            if (entry.Movement == null)
+                continue;
+
+            entry.Movement.SetMovementBlocker(
+                blockerId,
+                blocked
+            );
+        }
+
+        Log(
+            $"Global blocker '{blockerId}' " +
+            $"{(blocked ? "ADDED" : "REMOVED")}. " +
+            $"Affected boats: {activeBoats.Count}."
+        );
+    }
+
 
     /// <summary>
     /// Assigns a new route to a specific active boat.

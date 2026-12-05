@@ -22163,11 +22163,30 @@ MonoBehaviour:
   beaconOnPosition: 1
   beaconSpeedStartsAt: 3
   isBeaconPowered: 0
+  beaconClearanceRequiredFrequency: 4
+  beaconUnavailableMessage: This is a vessel near the lighthouse. Your beacon appears
+    to be offline. Please restore illumination so we can continue safely.
+  beaconClearanceResponse: Beacon restored. You may continue.
+  isBeaconClearanceGranted: 0
+  isBeaconClearanceRequestOutstanding: 0
   foghornController: {fileID: 297856623}
+  faultDefinitions:
+  - faultId: FresnelCleaning
+    isEnabled: 1
+    spawnAutomatically: 1
+    startsActive: 0
+    minimumInterval: 180
+    maximumInterval: 300
+    affectsBeacon: 0
+    spawnMode: 1
+    onFaultActivated:
+      m_PersistentCalls:
+        m_Calls: []
+    onFaultResolved:
+      m_PersistentCalls:
+        m_Calls: []
+  activeFaultCount: 0
   fresnelDirtSpawner: {fileID: 1067748237}
-  enableAutomaticFresnelMaintenance: 1
-  minimumFresnelMaintenanceInterval: 5
-  maximumFresnelMaintenanceInterval: 10
   isFresnelCleaningRequired: 0
   timeUntilNextFresnelMaintenance: 0
   generatorController: {fileID: 2111907050}
