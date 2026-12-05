@@ -18,7 +18,9 @@ public class WrenchController : MonoBehaviour
     [SerializeField] private XRGrabInteractable wrenchInteractable;
 
     [SerializeField] private Transform gripPoint;
+
     [SerializeField] private Transform wrenchHeadAlignment;
+
     [SerializeField] private Transform rotationProbe;
 
     [SerializeField] private WrenchLatchGrabTransformer latchTransformer;
@@ -124,6 +126,23 @@ public class WrenchController : MonoBehaviour
             return;
         }
 
+        // Automatically release the wrench when a fault-managed
+        // bolt has reached its fully tightened position.
+        if (currentRepairPoint.IsFullyTightened)
+        {
+            if (enableDebugLogs)
+            {
+                Debug.Log(
+                    "[WrenchController] Bolt fully tightened. " +
+                    "Automatically releasing the wrench.",
+                    this
+                );
+            }
+
+            Unlatch();
+            return;
+        }
+
         if (!allowPullToUnlatch)
             return;
 
@@ -205,6 +224,7 @@ public class WrenchController : MonoBehaviour
         }
 
         currentRepairPoint = repairPoint;
+
         isLatched = true;
 
         if (enableDebugLogs)
@@ -234,6 +254,7 @@ public class WrenchController : MonoBehaviour
         WrenchRepairPoint previousRepairPoint = currentRepairPoint;
 
         isLatched = false;
+
         currentRepairPoint = null;
 
         latchTransformer.EndLatch();
@@ -268,6 +289,9 @@ public class WrenchController : MonoBehaviour
 
     private void OnValidate()
     {
-        pullOffDistance = Mathf.Max(0.01f, pullOffDistance);
+        pullOffDistance = Mathf.Max(
+            0.01f,
+            pullOffDistance
+        );
     }
 }
