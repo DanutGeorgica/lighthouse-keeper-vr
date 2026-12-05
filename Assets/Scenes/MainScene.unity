@@ -22200,8 +22200,9 @@ MonoBehaviour:
   - {fileID: 1797921586}
   normalResponseColor: {r: 1, g: 1, b: 1, a: 1}
   selectedResponseColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  boatSpawner: {fileID: 422684647}
   enableDebugLogs: 0
-  queueMockRadioMessagesOnStart: 1
+  queueMockRadioMessagesOnStart: 0
 --- !u!108 &1346365946 stripped
 Light:
   m_CorrespondingSourceObject: {fileID: 2944217310957167332, guid: 46b4e9e48bb00344e96d8987d59c9163, type: 3}
@@ -32343,6 +32344,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2014637629}
   - component: {fileID: 2014637630}
+  - component: {fileID: 2014637631}
   m_Layer: 0
   m_Name: 03
   m_TagString: Untagged
@@ -32379,6 +32381,35 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BoatWaypoint
   action: 1
   nextRoute: {fileID: 0}
+--- !u!114 &2014637631
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2014637628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 54a894f398ded004e918e7172285cc9e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BoatRadioEncounter
+  selectionMode: 0
+  variations:
+  - incomingMessage: boat here, boat reached waiting point. boat requires instructions.
+    requiredFrequency: 2
+    responseOptions:
+    - textVariants:
+      - go east
+      action: 1
+      routeToAssign: {fileID: 736513592}
+    - textVariants:
+      - go west
+      action: 1
+      routeToAssign: {fileID: 385331036}
+    - textVariants:
+      - stay there for a sec dawg
+      action: 0
+      routeToAssign: {fileID: 0}
 --- !u!1 &2015556643 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 9207279563902954259, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
