@@ -1,4 +1,4 @@
-
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -76,6 +76,13 @@ public class BoatSinkingController : MonoBehaviour
     public bool HasSunk => hasSunk;
 
     private Coroutine sinkingCoroutine;
+
+    public event Action SinkingCompleted;
+
+    public void ConfigureDebrisRoot(Transform root)
+    {
+        debrisRoot = root;
+    }
 
     // =========================================================
     // INITIALIZATION
@@ -315,6 +322,7 @@ public class BoatSinkingController : MonoBehaviour
             if (deactivationDelay > 0f)
                 yield return new WaitForSeconds(deactivationDelay);
 
+            SinkingCompleted?.Invoke();
             gameObject.SetActive(false);
         }
 

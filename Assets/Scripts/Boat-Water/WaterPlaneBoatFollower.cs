@@ -58,6 +58,21 @@ public class WaterPlaneBoatFollower : MonoBehaviour
     private float previousCenterHeight;
     private bool hasPreviousCenterHeight;
 
+    public void Configure(WaterSurface waterSurface)
+    {
+        if (waterSurface == null)
+        {
+            Debug.LogError(
+                "[BoatFollower] Cannot configure: WaterSurface is null!",
+                this
+            );
+
+            return;
+        }
+
+        water = waterSurface;
+    }
+
     private void Awake()
     {
         drivenVisual = boatVisual != null ? boatVisual : transform;

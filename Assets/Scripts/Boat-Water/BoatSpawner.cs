@@ -1,0 +1,776 @@
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using HardArtcore.ShoreLine;
+
+[DisallowMultipleComponent]
+public class BoatSpawner : MonoBehaviour
+{
+    [Header("Prefab")]
+    [SerializeField] private GameObject boatPrefab;
+
+    [Header("Scene References")]
+    [SerializeField] private WaterSurface waterSurface;
+    [SerializeField] private Transform debrisRoot;
+
+    [Header("Fallback Route")]
+    [Tooltip("Used when a spawn point does not have its own initial route.")]
+    [SerializeField] private BoatRoute initialRoute;
+
+    [Header("Spawn Points")]
+    [Tooltip("Each spawn point can define its own initial route.")]
+    [SerializeField] private BoatSpawnPoint[] spawnPoints;
+
+    [Header("Spawning")]
+    [SerializeField] private bool spawnOnStart = true;
+    [SerializeField, Min(1)] private int maxActiveBoats = 1;
+
+    [Header("Despawn Point")]
+    [SerializeField] private bool respawnAfterSuccessfulExit = true;
+
+    [SerializeField, Min(0f)]
+    private float successfulExitCleanupDelay = 2f;
+
+    [Header("Sinking")]
+    [SerializeField] private bool respawnAfterSinking = false;
+
+    [Header("Respawning")]
+    [SerializeField, Min(0f)] private float respawnDelay = 10f;
+
+    [Header("Debug")]
+    [SerializeField] private bool enableDebugLogs = true;
+
+    // =========================================================
+    // BOAT TRACKING
+    // =========================================================
+
+    private sealed class BoatEntry
+    {
+        public GameObject Root;
+
+        public BoatWaypointMovement Movement;
+        public BoatWaypointActionHandler ActionHandler;
+        public BoatSinkingController Sinking;
+
+        public Action<Transform> DespawnRequestedHandler;
+        public Action<Transform> WaitingForInstructionHandler;
+
+        public Action SinkingCompletedHandler;
+
+        public bool IsEnding;
+    }
+
+    private readonly List<BoatEntry> activeBoats =
+        new List<BoatEntry>();
+
+    private int nextSpawnPointIndex;
+    private int spawnSequence;
+
+    private int pendingRespawnCount;
+    private Coroutine respawnCoroutine;
+
+    private bool isShuttingDown;
+
+    // =========================================================
+    // EVENTS
+    // =========================================================
+
+    public event Action<GameObject> BoatSpawned;
+
+    public event Action<GameObject> BoatRemoved;
+
+    public event Action<int> ActiveBoatCountChanged;
+
+    public event Action<GameObject, Transform>
+        BoatWaitingForInstruction;
+
+    public event Action<GameObject, Transform>
+        BoatDespawnRequested;
+
+    public int ActiveBoatCount => activeBoats.Count;
+
+    public GameObject GetActiveBoat(int index)
+    {
+        if (index < 0 || index >= activeBoats.Count)
+            return null;
+
+        return activeBoats[index].Root;
+    }
+
+    // =========================================================
+    // INITIALIZATION
+    // =========================================================
+
+    private void Start()
+    {
+        if (spawnOnStart)
+            SpawnBoat();
+    }
+
+    // =========================================================
+    // SPAWNING
+    // =========================================================
+
+    /// <summary>
+    /// Spawns a boat using the next spawn point's configured route.
+    /// Falls back to the spawner's initialRoute if necessary.
+    /// </summary>
+    public GameObject SpawnBoat()
+    {
+        BoatSpawnPoint spawnPoint = GetNextSpawnPoint();
+
+        BoatRoute route =
+            spawnPoint != null && spawnPoint.InitialRoute != null
+                ? spawnPoint.InitialRoute
+                : initialRoute;
+
+        Transform spawnTransform =
+            spawnPoint != null
+                ? spawnPoint.SpawnTransform
+                : transform;
+
+        return SpawnBoatAt(spawnTransform, route);
+    }
+
+    /// <summary>
+    /// Spawns a boat using the next spawn point but overrides
+    /// its configured route.
+    /// </summary>
+    public GameObject SpawnBoat(BoatRoute route)
+    {
+        BoatSpawnPoint spawnPoint = GetNextSpawnPoint();
+
+        Transform spawnTransform =
+            spawnPoint != null
+                ? spawnPoint.SpawnTransform
+                : transform;
+
+        return SpawnBoatAt(spawnTransform, route);
+    }
+
+    /// <summary>
+    /// Spawns a boat at a specific spawn point using its route.
+    /// </summary>
+    public GameObject SpawnBoat(BoatSpawnPoint spawnPoint)
+    {
+        if (spawnPoint == null)
+        {
+            LogWarning("Cannot spawn at a null BoatSpawnPoint.");
+            return null;
+        }
+
+        BoatRoute route =
+            spawnPoint.InitialRoute != null
+                ? spawnPoint.InitialRoute
+                : initialRoute;
+
+        return SpawnBoatAt(
+            spawnPoint.SpawnTransform,
+            route
+        );
+    }
+
+    private GameObject SpawnBoatAt(
+        Transform spawnTransform,
+        BoatRoute route
+    )
+    {
+        if (isShuttingDown)
+            return null;
+
+        if (boatPrefab == null)
+        {
+            Debug.LogError(
+                "[BoatSpawner] No boat prefab assigned!",
+                this
+            );
+
+            return null;
+        }
+
+        if (activeBoats.Count >= maxActiveBoats)
+        {
+            Log("Maximum active boat count reached.");
+            return null;
+        }
+
+        if (boatPrefab.activeSelf)
+        {
+            Debug.LogError(
+                "[BoatSpawner] The boat prefab root must be inactive. " +
+                "Disable the root GameObject in the prefab.",
+                this
+            );
+
+            return null;
+        }
+
+        if (waterSurface == null)
+        {
+            Debug.LogError(
+                "[BoatSpawner] WaterSurface is not assigned!",
+                this
+            );
+
+            return null;
+        }
+
+        if (spawnTransform == null)
+            spawnTransform = transform;
+
+        // The prefab remains inactive until all references
+        // and event subscriptions have been configured.
+        GameObject boat = Instantiate(
+            boatPrefab,
+            spawnTransform.position,
+            spawnTransform.rotation
+        );
+
+        boat.name = $"{boatPrefab.name}_{++spawnSequence:00}";
+
+        WaterPlaneBoatFollower waterFollower =
+            boat.GetComponentInChildren<WaterPlaneBoatFollower>(true);
+
+        BoatWaypointMovement movement =
+            boat.GetComponentInChildren<BoatWaypointMovement>(true);
+
+        BoatWaypointActionHandler actionHandler =
+            boat.GetComponentInChildren<BoatWaypointActionHandler>(true);
+
+        BoatSinkingController sinking =
+            boat.GetComponentInChildren<BoatSinkingController>(true);
+
+        if (waterFollower == null)
+        {
+            Debug.LogError(
+                $"[BoatSpawner] '{boat.name}' has no " +
+                "WaterPlaneBoatFollower!",
+                boat
+            );
+
+            Destroy(boat);
+            return null;
+        }
+
+        if (movement == null)
+        {
+            Debug.LogError(
+                $"[BoatSpawner] '{boat.name}' has no " +
+                "BoatWaypointMovement!",
+                boat
+            );
+
+            Destroy(boat);
+            return null;
+        }
+
+        if (actionHandler == null)
+        {
+            Debug.LogError(
+                $"[BoatSpawner] '{boat.name}' has no " +
+                "BoatWaypointActionHandler!",
+                boat
+            );
+
+            Destroy(boat);
+            return null;
+        }
+
+        if (sinking != null && debrisRoot == null)
+        {
+            Debug.LogError(
+                "[BoatSpawner] The boat has a BoatSinkingController, " +
+                "but no Debris root has been assigned!",
+                this
+            );
+
+            Destroy(boat);
+            return null;
+        }
+
+        // -----------------------------------------------------
+        // INJECT SCENE REFERENCES
+        // -----------------------------------------------------
+
+        waterFollower.Configure(waterSurface);
+
+        if (sinking != null)
+            sinking.ConfigureDebrisRoot(debrisRoot);
+
+        actionHandler.Configure(movement);
+
+        // -----------------------------------------------------
+        // CONFIGURE INITIAL ROUTE
+        // -----------------------------------------------------
+
+        if (route != null)
+        {
+            if (!movement.SetRoute(route))
+            {
+                Debug.LogError(
+                    $"[BoatSpawner] Could not assign the initial " +
+                    $"route to '{boat.name}'.",
+                    boat
+                );
+
+                Destroy(boat);
+                return null;
+            }
+
+            WarnIfFirstWaypointIsTooClose(
+                boat,
+                spawnTransform,
+                route,
+                movement
+            );
+        }
+        else
+        {
+            movement.ClearRoute();
+
+            LogWarning(
+                $"'{boat.name}' spawned without an initial route."
+            );
+        }
+
+        // -----------------------------------------------------
+        // REGISTER EVENTS
+        // -----------------------------------------------------
+
+        BoatEntry entry = new BoatEntry
+        {
+            Root = boat,
+            Movement = movement,
+            ActionHandler = actionHandler,
+            Sinking = sinking
+        };
+
+        entry.DespawnRequestedHandler =
+            waypoint => HandleDespawnRequested(entry, waypoint);
+
+        entry.WaitingForInstructionHandler =
+            waypoint => HandleBoatWaiting(entry, waypoint);
+
+        actionHandler.DespawnRequested +=
+            entry.DespawnRequestedHandler;
+
+        actionHandler.WaitingForInstruction +=
+            entry.WaitingForInstructionHandler;
+
+        if (sinking != null)
+        {
+            entry.SinkingCompletedHandler =
+                () => HandleSinkingCompleted(entry);
+
+            sinking.SinkingCompleted +=
+                entry.SinkingCompletedHandler;
+        }
+
+        activeBoats.Add(entry);
+
+        // All dependencies and event subscriptions are ready.
+        boat.SetActive(true);
+
+        Log(
+            $"Spawned '{boat.name}' at '{spawnTransform.name}'. " +
+            $"Initial route: " +
+            $"{(route != null ? route.name : "None")}."
+        );
+
+        BoatSpawned?.Invoke(boat);
+        ActiveBoatCountChanged?.Invoke(activeBoats.Count);
+
+        return boat;
+    }
+
+    private BoatSpawnPoint GetNextSpawnPoint()
+    {
+        if (spawnPoints == null || spawnPoints.Length == 0)
+            return null;
+
+        for (int i = 0; i < spawnPoints.Length; i++)
+        {
+            int index =
+                (nextSpawnPointIndex + i) % spawnPoints.Length;
+
+            BoatSpawnPoint candidate = spawnPoints[index];
+
+            if (candidate == null)
+                continue;
+
+            nextSpawnPointIndex =
+                (index + 1) % spawnPoints.Length;
+
+            return candidate;
+        }
+
+        LogWarning(
+            "All spawn point references are empty. " +
+            "Using the spawner's Transform."
+        );
+
+        return null;
+    }
+
+    private void WarnIfFirstWaypointIsTooClose(
+        GameObject boat,
+        Transform spawnTransform,
+        BoatRoute route,
+        BoatWaypointMovement movement
+    )
+    {
+        if (!route.TryGetWaypoints(out Transform[] routeWaypoints))
+            return;
+
+        int startIndex = route.StartingWaypointIndex;
+
+        if (startIndex < 0 || startIndex >= routeWaypoints.Length)
+            return;
+
+        Vector3 spawnPosition = spawnTransform.position;
+        Vector3 waypointPosition = routeWaypoints[startIndex].position;
+
+        // Movement ignores vertical differences, so the warning
+        // should measure horizontal distance as well.
+        spawnPosition.y = 0f;
+        waypointPosition.y = 0f;
+
+        float distance = Vector3.Distance(
+            spawnPosition,
+            waypointPosition
+        );
+
+        if (distance <= movement.FirstWaypointReachDistance)
+        {
+            LogWarning(
+                $"The first waypoint of route '{route.name}' is only " +
+                $"{distance:F2}m from spawn point '{spawnTransform.name}'. " +
+                "The boat may consider it reached immediately. " +
+                "Move the waypoint farther away if it should be approached."
+            );
+        }
+    }
+
+    // =========================================================
+    // WAYPOINT ACTIONS
+    // =========================================================
+
+    private void HandleBoatWaiting(
+        BoatEntry entry,
+        Transform waypoint
+    )
+    {
+        if (entry.IsEnding || entry.Root == null)
+            return;
+
+        Log(
+            $"Boat '{entry.Root.name}' is waiting at " +
+            $"'{waypoint.name}'."
+        );
+
+        BoatWaitingForInstruction?.Invoke(
+            entry.Root,
+            waypoint
+        );
+    }
+
+    private void HandleDespawnRequested(
+        BoatEntry entry,
+        Transform waypoint
+    )
+    {
+        if (entry.IsEnding)
+            return;
+
+        entry.IsEnding = true;
+
+        Log(
+            $"Boat '{entry.Root.name}' reached despawn point " +
+            $"'{waypoint.name}'."
+        );
+
+        BoatDespawnRequested?.Invoke(
+            entry.Root,
+            waypoint
+        );
+
+        StartCoroutine(FinishDespawn(entry));
+    }
+
+    private IEnumerator FinishDespawn(BoatEntry entry)
+    {
+        if (successfulExitCleanupDelay > 0f)
+        {
+            yield return new WaitForSeconds(
+                successfulExitCleanupDelay
+            );
+        }
+
+        if (!activeBoats.Contains(entry))
+            yield break;
+
+        RemoveEntry(entry, true);
+
+        QueueRespawn(respawnAfterSuccessfulExit);
+    }
+
+    // =========================================================
+    // EXTERNAL ROUTE CONTROL
+    // =========================================================
+
+    /// <summary>
+    /// Assigns a new route to a specific active boat.
+    /// Use this for radio instructions and route selection.
+    /// </summary>
+    public bool AssignRouteToBoat(
+        GameObject boat,
+        BoatRoute route
+    )
+    {
+        if (boat == null || route == null)
+            return false;
+
+        BoatEntry entry = FindEntry(boat);
+
+        if (entry == null || entry.IsEnding)
+            return false;
+
+        return entry.ActionHandler != null &&
+               entry.ActionHandler.AssignRoute(route);
+    }
+
+    /// <summary>
+    /// Resumes the current route of a waiting boat.
+    /// Only works if the route has remaining waypoints.
+    /// </summary>
+    public bool ResumeBoatRoute(GameObject boat)
+    {
+        if (boat == null)
+            return false;
+
+        BoatEntry entry = FindEntry(boat);
+
+        if (entry == null || entry.IsEnding)
+            return false;
+
+        return entry.ActionHandler != null &&
+               entry.ActionHandler.ResumeCurrentRoute();
+    }
+
+    private BoatEntry FindEntry(GameObject boat)
+    {
+        foreach (BoatEntry entry in activeBoats)
+        {
+            if (entry.Root == boat)
+                return entry;
+        }
+
+        return null;
+    }
+
+    // =========================================================
+    // SINKING
+    // =========================================================
+
+    private void HandleSinkingCompleted(BoatEntry entry)
+    {
+        if (entry.IsEnding)
+            return;
+
+        entry.IsEnding = true;
+
+        Log($"Boat '{entry.Root.name}' finished sinking.");
+
+        StartCoroutine(FinishSinking(entry));
+    }
+
+    private IEnumerator FinishSinking(BoatEntry entry)
+    {
+        // Allow BoatSinkingController to deactivate its GameObject.
+        yield return null;
+
+        if (!activeBoats.Contains(entry))
+            yield break;
+
+        RemoveEntry(entry, true);
+
+        QueueRespawn(respawnAfterSinking);
+    }
+
+    // =========================================================
+    // REMOVAL
+    // =========================================================
+
+    private void RemoveEntry(
+        BoatEntry entry,
+        bool destroyObject
+    )
+    {
+        if (!activeBoats.Remove(entry))
+            return;
+
+        if (entry.ActionHandler != null)
+        {
+            if (entry.DespawnRequestedHandler != null)
+            {
+                entry.ActionHandler.DespawnRequested -=
+                    entry.DespawnRequestedHandler;
+            }
+
+            if (entry.WaitingForInstructionHandler != null)
+            {
+                entry.ActionHandler.WaitingForInstruction -=
+                    entry.WaitingForInstructionHandler;
+            }
+        }
+
+        if (entry.Sinking != null &&
+            entry.SinkingCompletedHandler != null)
+        {
+            entry.Sinking.SinkingCompleted -=
+                entry.SinkingCompletedHandler;
+        }
+
+        GameObject root = entry.Root;
+
+        Log(
+            $"Removed boat '{(root != null ? root.name : "unknown")}'."
+        );
+
+        BoatRemoved?.Invoke(root);
+        ActiveBoatCountChanged?.Invoke(activeBoats.Count);
+
+        if (destroyObject && root != null)
+            Destroy(root);
+    }
+
+    public bool DespawnBoat(GameObject boat)
+    {
+        if (boat == null)
+            return false;
+
+        BoatEntry entry = FindEntry(boat);
+
+        if (entry == null)
+            return false;
+
+        entry.IsEnding = true;
+
+        RemoveEntry(entry, true);
+
+        return true;
+    }
+
+    public void DespawnAllBoats()
+    {
+        CancelPendingRespawns();
+
+        List<BoatEntry> entries =
+            new List<BoatEntry>(activeBoats);
+
+        foreach (BoatEntry entry in entries)
+        {
+            entry.IsEnding = true;
+            RemoveEntry(entry, true);
+        }
+    }
+
+    // =========================================================
+    // RESPAWNING
+    // =========================================================
+
+    private void QueueRespawn(bool shouldRespawn)
+    {
+        if (!shouldRespawn || isShuttingDown)
+            return;
+
+        pendingRespawnCount++;
+
+        if (respawnCoroutine == null)
+        {
+            respawnCoroutine = StartCoroutine(
+                RespawnRoutine()
+            );
+        }
+    }
+
+    private IEnumerator RespawnRoutine()
+    {
+        while (
+            pendingRespawnCount > 0 &&
+            !isShuttingDown
+        )
+        {
+            if (respawnDelay > 0f)
+            {
+                yield return new WaitForSeconds(
+                    respawnDelay
+                );
+            }
+
+            if (activeBoats.Count >= maxActiveBoats)
+            {
+                pendingRespawnCount = 0;
+                break;
+            }
+
+            pendingRespawnCount--;
+
+            // SpawnBoat() selects the next spawn point and its route.
+            GameObject newBoat = SpawnBoat();
+
+            if (newBoat == null)
+            {
+                pendingRespawnCount = 0;
+                break;
+            }
+        }
+
+        respawnCoroutine = null;
+    }
+
+    private void CancelPendingRespawns()
+    {
+        pendingRespawnCount = 0;
+
+        if (respawnCoroutine != null)
+        {
+            StopCoroutine(respawnCoroutine);
+            respawnCoroutine = null;
+        }
+    }
+
+    // =========================================================
+    // DEBUG / CLEANUP
+    // =========================================================
+
+    private void Log(string message)
+    {
+        if (enableDebugLogs)
+        {
+            Debug.Log(
+                $"[BoatSpawner] {message}",
+                this
+            );
+        }
+    }
+
+    private void LogWarning(string message)
+    {
+        if (enableDebugLogs)
+        {
+            Debug.LogWarning(
+                $"[BoatSpawner] {message}",
+                this
+            );
+        }
+    }
+
+    private void OnDestroy()
+    {
+        isShuttingDown = true;
+        DespawnAllBoats();
+    }
+}
