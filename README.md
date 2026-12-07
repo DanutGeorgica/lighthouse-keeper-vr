@@ -169,3 +169,54 @@ video: https://www.youtube.com/watch?v=zrrIB1fh8L4
 - boat can now detect collisions with obstacles, and upon impact its movement and water-following systems stop and it begins sinking
 
 - boat also activates a fire particle effect when it starts sinking, and deactivates itself after the sinking sequence finishes (currently set to like 3 seconds)
+
+
+## Week 10 additions
+
+- video link: https://www.youtube.com/watch?v=F276drDuTsg
+
+- implemented a waypoint-based boat movement system, allowing boats to follow predefined routes made up of individual waypoint transforms
+
+- added a new boat route component, which allows routes to be created by simply placing waypoint objects in the scene, with configurable starting waypoint indices
+
+- added waypoint actions, allowing boats to continue normally, wait for player instructions, transition to another route, move to the next route or despawn after reaching a waypoint
+
+- added support for separate starting routes for each boat spawn point, so different boats can follow different paths depending on where they enter the scene
+
+- added a boat movement blocker system, which allows individual boats to be stopped by different gameplay systems without interfering with each other (for example, waiting for radio instructions or being prevented from moving while the lighthouse beacon is unavailable)
+
+- expanded the boat spawner to keep track of active boats, assign routes to individual boats and apply global movement restrictions, including to boats that spawn after a restriction has already been activated
+
+- added a new boat radio encounter system, which allows individual waiting waypoints to trigger radio transmissions from the boat that reached them
+
+- added configurable radio transmission variations, each with its own incoming message, required frequency and possible player responses
+
+- added three response selection modes for boat encounters: random, sequential and random without repetition, allowing the same encounter to produce different messages and responses across multiple visits
+
+- added different actions for radio responses: the player can keep a boat waiting, assign it a new route or allow it to resume its current route
+
+- connected boat radio responses to the specific boat that sent the transmission, so responding to one boat doesn't accidentally affect another boat that is also waiting
+
+- radio encounters now store their selected message, response options, actions and target boat together, and invalid messages are discarded if their associated boat has already been removed
+
+- added a global lighthouse beacon availability restriction: whenever the actual beacon stops working, all boats are prevented from moving, regardless of their current route or waypoint
+
+- added a new radio clearance request that is automatically generated when the beacon becomes unavailable, asking the player to restore the lighthouse light
+
+- boats are only allowed to continue after the beacon is operational again and the player sends the correct radio response confirming that it has been restored; simply switching the light back on is not enough
+
+- added configurable fault definitions with unique IDs, activation settings, automatic spawning intervals, initial active states, beacon effects and activation/resolution UnityEvents
+
+- faults can now be triggered manually or scheduled to appear automatically, and their next occurrence is scheduled again after they have been resolved
+
+- added support for different fault spawning methods, including the existing Fresnel dirt spot maintenance and custom events that can trigger other types of faults
+
+- integrated Fresnel maintenance into the new fault system, so dirt spots are spawned through a registered fault definition and the maintenance fault is automatically resolved once all active dirt spots have been cleaned
+
+- added a new multi-bolt mechanical fault system, allowing a group of bolts to become loosened when the fault activates and requiring the player to tighten all of them using the wrench
+
+- updated the wrench repair points to support mechanically managed faults, with bolts moving outwards along their threaded axes when the fault appears and returning to their installed positions as the player tightens them
+
+- updated the wrench controller to automatically unlatch from a bolt once it has been fully tightened
+
+- added three small warning indicator lights to the control panel: generator out of fuel, Fresnel lens cleaning required and mechanical fault, they were added to the control panel warning light controller that reads the corresponding GameManager states and automatically turns the warning indicators on or off when an issue appears or is resolved
