@@ -111,6 +111,8 @@ public class WrenchRepairPoint : MonoBehaviour
 
     public Transform WrenchSocket => wrenchSocket;
 
+    public Transform BoltVisual => boltVisual;
+
     public float MaximumEngagementDistance =>
         maximumEngagementDistance;
 

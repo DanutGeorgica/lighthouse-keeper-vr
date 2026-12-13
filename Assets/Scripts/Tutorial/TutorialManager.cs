@@ -1,0 +1,1135 @@
+
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+
+/// <summary>
+/// Visual (text-free) tutorial.
+///
+/// Step 1 - Beacon: highlight the key switch until the beacon is on.
+/// Step 2 - Radio:  power switch -> frequency knob -> response options
+///                  -> transmit button, until beacon clearance is granted.
+/// Step 3 - Faults: the first time each warning-light fault appears
+///                  (lens cleaning, mechanical, out of fuel), highlight
+///                  its warning light, then the tool, then the target.
+/// Step 4 - Boats:  the first boat radio message: radio steps, plus the
+///                  binoculars (with a marker over the waiting boat)
+///                  and the compass before the answer is chosen.
+///
+/// What is highlighted is derived from the current game state every
+/// frame ("first unmet condition"), never from a step counter, so the
+/// highlight follows the player if they undo something, and steps the
+/// player has already done ahead of time are skipped.
+///
+/// Faults appearing before the radio step is finished only light their
+/// warning light; their lesson waits until the intro is done. Only one
+/// lesson runs at a time, the rest are queued.
+///
+/// This script only reads LighthouseGameManager state; it never
+/// changes gameplay.
+/// </summary>
+[DisallowMultipleComponent]
+public class TutorialManager : MonoBehaviour
+{
+    private enum Lesson
+    {
+        LensCleaning,
+        Mechanical,
+        OutOfFuel,
+        BoatGuidance
+    }
+
+    // =========================================================
+    // GENERAL
+    // =========================================================
+
+    [Header("General")]
+    [Tooltip("Disable to skip the tutorial entirely (e.g. while testing).")]
+    [SerializeField] private bool tutorialEnabled = true;
+
+    [Tooltip("Seconds after the scene starts before the first highlight.")]
+    [SerializeField, Min(0f)] private float startDelay = 2f;
+
+    [SerializeField] private LighthouseGameManager gameManager;
+
+    // =========================================================
+    // STEP 1 + 2: BEACON AND RADIO
+    // =========================================================
+
+    [Header("Beacon")]
+    [SerializeField] private TutorialHighlight beaconKeySwitch;
+
+    [Header("Radio")]
+    [SerializeField] private TutorialHighlight radioPowerSwitch;
+
+    [SerializeField] private TutorialHighlight radioFrequencyKnob;
+
+    [SerializeField] private TutorialHighlight radioResponseOptions;
+
+    [SerializeField] private TutorialHighlight radioTransmitButton;
+
+    // =========================================================
+    // WARNING LIGHTS
+    // =========================================================
+
+    [Header("Control Panel Warning Lights")]
+    [SerializeField] private TutorialHighlight fresnelWarningLight;
+
+    [SerializeField] private TutorialHighlight mechanicalWarningLight;
+
+    [SerializeField] private TutorialHighlight generatorWarningLight;
+
+    [Tooltip("The player must look at the warning light for this long.")]
+    [SerializeField, Min(0f)] private float warningLookDuration = 2.5f;
+
+    [Tooltip("Maximum angle between gaze and the light to count as looking.")]
+    [SerializeField, Range(5f, 45f)] private float warningLookAngle = 20f;
+
+    [Tooltip("Move on from the warning light after this long regardless.")]
+    [SerializeField, Min(0f)] private float warningMaximumDuration = 15f;
+
+    // =========================================================
+    // LENS CLEANING
+    // =========================================================
+
+    [Header("Lens Cleaning")]
+    [SerializeField] private TutorialHighlight cleaningCloth;
+
+    [Tooltip("Optional. Found on the cloth highlight if empty.")]
+    [SerializeField] private XRGrabInteractable cleaningClothGrab;
+
+    [SerializeField] private FresnelDirtSpawner fresnelDirtSpawner;
+
+    [SerializeField] private float dirtMarkerHeight = 0.09f;
+
+    [SerializeField] private float dirtMarkerSize = 0.05f;
+
+    // =========================================================
+    // MECHANICAL
+    // =========================================================
+
+    [Header("Mechanical Fault")]
+    [SerializeField] private TutorialHighlight wrench;
+
+    [Tooltip("Optional. Found on the wrench highlight if empty.")]
+    [SerializeField] private WrenchController wrenchController;
+
+    [SerializeField] private MechanicalFaultController mechanicalFault;
+
+    [SerializeField] private float boltMarkerHeight = 0.07f;
+
+    [SerializeField] private float boltMarkerSize = 0.04f;
+
+    // =========================================================
+    // GENERATOR
+    // =========================================================
+
+    [Header("Generator")]
+    [SerializeField] private TutorialHighlight jerrycan;
+
+    [Tooltip("Optional. Found on the jerrycan highlight if empty.")]
+    [SerializeField] private XRGrabInteractable jerrycanGrab;
+
+    [SerializeField] private TutorialHighlight generatorFiller;
+
+    [SerializeField] private TutorialHighlight generatorPullCord;
+
+    // =========================================================
+    // BOAT GUIDANCE
+    // =========================================================
+
+    [Header("Boat Guidance")]
+    [SerializeField] private BoatSpawner boatSpawner;
+
+    [SerializeField] private TutorialHighlight binoculars;
+
+    [SerializeField] private TutorialHighlight compass;
+
+    [Tooltip("Gap above the waiting boat's mesh, in metres.")]
+    [SerializeField] private float boatMarkerHeight = 3f;
+
+    [SerializeField] private float boatMarkerSize = 3f;
+
+    // =========================================================
+    // OFF-SCREEN SOUND CUE
+    // =========================================================
+
+    [Header("Off-Screen Sound Cue")]
+    [SerializeField] private bool playOffScreenPing = true;
+
+    [Tooltip("Optional. A short chime is generated if empty.")]
+    [SerializeField] private AudioClip pingClip;
+
+    [SerializeField, Range(0f, 1f)] private float pingVolume = 0.5f;
+
+    [SerializeField, Min(0.5f)] private float pingInterval = 4f;
+
+    [Tooltip("Targets further than this from the view centre count as off-screen.")]
+    [SerializeField, Range(10f, 90f)] private float offScreenAngle = 45f;
+
+    // =========================================================
+    // DEBUG
+    // =========================================================
+
+    [Header("Debug")]
+    [SerializeField] private bool enableDebugLogs = true;
+
+    [Header("Runtime Information (Play Mode)")]
+    [SerializeField] private bool introCompleted;
+
+    [SerializeField] private string currentLessonName = "None";
+
+    [SerializeField] private string currentTargetsInfo = "";
+
+    // =========================================================
+    // RUNTIME STATE
+    // =========================================================
+
+    private readonly HashSet<Lesson> taughtLessons = new HashSet<Lesson>();
+
+    private readonly List<Lesson> pendingLessons = new List<Lesson>();
+
+    private Lesson? currentLesson;
+
+    private bool lessonWarningDone;
+
+    private float lessonWarningTimer;
+
+    private float lessonWarningLookTimer;
+
+    private bool lessonProblemFixed;
+
+    private HashSet<TutorialHighlight> activeTargets =
+        new HashSet<TutorialHighlight>();
+
+    private HashSet<TutorialHighlight> nextTargets =
+        new HashSet<TutorialHighlight>();
+
+    private readonly List<KeyValuePair<FresnelDirtSpot, TutorialHighlight>>
+        dirtSpotHighlights =
+            new List<KeyValuePair<FresnelDirtSpot, TutorialHighlight>>();
+
+    private readonly List<KeyValuePair<WrenchRepairPoint, TutorialHighlight>>
+        boltHighlights =
+            new List<KeyValuePair<WrenchRepairPoint, TutorialHighlight>>();
+
+    // Boats waiting at a radio-encounter waypoint whose message has
+    // not been answered yet.
+    private readonly HashSet<GameObject> boatsAwaitingAnswer =
+        new HashSet<GameObject>();
+
+    private readonly Dictionary<GameObject, TutorialHighlight>
+        boatHighlights = new Dictionary<GameObject, TutorialHighlight>();
+
+    // Set once the first boat message has been answered; after that the
+    // binoculars and compass are no longer part of the radio steps.
+    private bool boatToolsIntroduced;
+
+    // Remembered from the start of the scene, so using a tool ahead of
+    // time skips its step.
+    private bool binocularsUsed;
+
+    private bool compassUsed;
+
+    private XRGrabInteractable binocularsGrab;
+
+    private XRGrabInteractable compassGrab;
+
+    private AudioSource pingSource;
+
+    private float nextPingTime;
+
+    private Camera cachedCamera;
+
+    // =========================================================
+    // INITIALIZATION
+    // =========================================================
+
+    private void Start()
+    {
+        if (gameManager == null)
+            gameManager = LighthouseGameManager.Instance;
+
+        if (gameManager == null)
+        {
+            Debug.LogError(
+                "[Tutorial] No LighthouseGameManager found. Tutorial disabled.",
+                this
+            );
+
+            enabled = false;
+            return;
+        }
+
+        ResolveOptionalReferences();
+
+        CreateDirtSpotHighlights();
+
+        CreateBoltHighlights();
+
+        CreatePingSource();
+
+        SubscribeToEvents();
+    }
+
+    private void OnDestroy()
+    {
+        UnsubscribeFromEvents();
+    }
+
+    private void SubscribeToEvents()
+    {
+        if (boatSpawner == null)
+            boatSpawner = FindFirstObjectByType<BoatSpawner>();
+
+        if (boatSpawner != null)
+        {
+            boatSpawner.BoatWaitingForInstruction += HandleBoatWaiting;
+            boatSpawner.BoatRemoved += HandleBoatRemoved;
+        }
+
+        gameManager.BoatRadioResponseApplied += HandleBoatAnswered;
+
+        if (binocularsGrab != null)
+            binocularsGrab.selectEntered.AddListener(HandleBinocularsGrabbed);
+
+        if (compassGrab != null)
+            compassGrab.selectEntered.AddListener(HandleCompassGrabbed);
+    }
+
+    private void UnsubscribeFromEvents()
+    {
+        if (boatSpawner != null)
+        {
+            boatSpawner.BoatWaitingForInstruction -= HandleBoatWaiting;
+            boatSpawner.BoatRemoved -= HandleBoatRemoved;
+        }
+
+        if (gameManager != null)
+            gameManager.BoatRadioResponseApplied -= HandleBoatAnswered;
+
+        if (binocularsGrab != null)
+            binocularsGrab.selectEntered.RemoveListener(HandleBinocularsGrabbed);
+
+        if (compassGrab != null)
+            compassGrab.selectEntered.RemoveListener(HandleCompassGrabbed);
+    }
+
+    private void ResolveOptionalReferences()
+    {
+        if (binoculars != null)
+        {
+            binocularsGrab =
+                binoculars.GetComponentInParent<XRGrabInteractable>();
+        }
+
+        if (compass != null)
+        {
+            compassGrab =
+                compass.GetComponentInParent<XRGrabInteractable>();
+        }
+
+        if (cleaningClothGrab == null && cleaningCloth != null)
+        {
+            cleaningClothGrab =
+                cleaningCloth.GetComponentInParent<XRGrabInteractable>();
+        }
+
+        if (jerrycanGrab == null && jerrycan != null)
+        {
+            jerrycanGrab =
+                jerrycan.GetComponentInParent<XRGrabInteractable>();
+        }
+
+        if (wrenchController == null && wrench != null)
+        {
+            wrenchController =
+                wrench.GetComponentInParent<WrenchController>();
+        }
+    }
+
+    private void CreateDirtSpotHighlights()
+    {
+        if (fresnelDirtSpawner == null)
+            return;
+
+        // Dirt spots are decals: no mesh to outline, marker only.
+        foreach (FresnelDirtSpot spot in
+                 fresnelDirtSpawner.GetComponentsInChildren<FresnelDirtSpot>(true))
+        {
+            TutorialHighlight highlight = GetOrAddHighlight(
+                spot.gameObject,
+                null,
+                spot.transform,
+                dirtMarkerHeight,
+                dirtMarkerSize
+            );
+
+            dirtSpotHighlights.Add(
+                new KeyValuePair<FresnelDirtSpot, TutorialHighlight>(
+                    spot,
+                    highlight
+                )
+            );
+        }
+    }
+
+    private void CreateBoltHighlights()
+    {
+        if (mechanicalFault == null)
+            return;
+
+        foreach (WrenchRepairPoint bolt in mechanicalFault.RepairPoints)
+        {
+            if (bolt == null)
+                continue;
+
+            Transform visual = bolt.BoltVisual != null
+                ? bolt.BoltVisual
+                : bolt.transform;
+
+            Renderer[] renderers =
+                visual.GetComponentsInChildren<MeshRenderer>(true);
+
+            TutorialHighlight highlight = GetOrAddHighlight(
+                bolt.gameObject,
+                renderers,
+                visual,
+                boltMarkerHeight,
+                boltMarkerSize
+            );
+
+            boltHighlights.Add(
+                new KeyValuePair<WrenchRepairPoint, TutorialHighlight>(
+                    bolt,
+                    highlight
+                )
+            );
+        }
+    }
+
+    private static TutorialHighlight GetOrAddHighlight(
+        GameObject owner,
+        Renderer[] renderers,
+        Transform markerAnchor,
+        float markerHeight,
+        float markerSize)
+    {
+        // Respect a highlight that was already set up by hand.
+        TutorialHighlight existing = owner.GetComponent<TutorialHighlight>();
+
+        if (existing != null)
+            return existing;
+
+        TutorialHighlight highlight =
+            owner.AddComponent<TutorialHighlight>();
+
+        highlight.ConfigureRuntime(
+            renderers,
+            true,
+            markerAnchor,
+            markerHeight,
+            markerSize
+        );
+
+        return highlight;
+    }
+
+    // =========================================================
+    // UPDATE
+    // =========================================================
+
+    private void Update()
+    {
+        nextTargets.Clear();
+
+        if (tutorialEnabled &&
+            Time.timeSinceLevelLoad >= startDelay)
+        {
+            EvaluateTutorial();
+        }
+
+        ApplyTargets();
+
+        UpdatePing();
+    }
+
+    private void EvaluateTutorial()
+    {
+        DetectNewProblems();
+
+        if (!introCompleted && gameManager.IsBeaconClearanceGranted)
+        {
+            introCompleted = true;
+
+            Log("Intro completed (beacon on, clearance transmitted).");
+        }
+
+        // The beacon switch is on but something else (fuel, a fault)
+        // keeps it dark. Let the matching lesson take over.
+        bool beaconBlocked =
+            gameManager.IsBeaconOn && !gameManager.IsBeaconPowered;
+
+        if (!introCompleted && !beaconBlocked)
+        {
+            AddBeaconAndRadioTargets();
+            return;
+        }
+
+        UpdateLessons();
+    }
+
+    // =========================================================
+    // STEP 1 + 2: BEACON AND RADIO
+    // =========================================================
+
+    /// <summary>
+    /// Highlights the first unmet condition on the way to a working
+    /// beacon with clearance transmitted. Also used at the end of the
+    /// lens and fuel lessons, which both revoke clearance.
+    /// </summary>
+    private void AddBeaconAndRadioTargets()
+    {
+        if (gameManager.IsBeaconClearanceGranted)
+            return;
+
+        if (!gameManager.IsBeaconOn)
+        {
+            AddTarget(beaconKeySwitch);
+            return;
+        }
+
+        // Switch is on but the beacon is dark for another reason.
+        if (!gameManager.IsBeaconPowered)
+            return;
+
+        AddRadioTargets();
+    }
+
+    /// <summary>
+    /// Highlights the first unmet condition for answering whatever
+    /// transmission is currently on the radio. While the first boat
+    /// message has not been answered yet, the binoculars (with a marker
+    /// over the boat) and the compass are added before the answer step.
+    /// </summary>
+    private void AddRadioTargets()
+    {
+        if (!gameManager.IsRadioOn)
+        {
+            AddTarget(radioPowerSwitch);
+            return;
+        }
+
+        // Waiting for a transmission to be displayed.
+        if (gameManager.CurrentRadioMessage == null)
+            return;
+
+        if (!gameManager.IsRadioFrequencyCorrect)
+        {
+            AddTarget(radioFrequencyKnob);
+            return;
+        }
+
+        GameObject boat = gameManager.CurrentRadioTargetBoat;
+
+        bool introduceBoatTools =
+            boat != null && !boatToolsIntroduced;
+
+        bool answerSelected =
+            gameManager.SelectedRadioResponseIndex >= 0;
+
+        if (introduceBoatTools)
+        {
+            // Shown until the answer is sent, so the player always
+            // knows which boat they are talking to.
+            AddTarget(GetBoatHighlight(boat));
+
+            // Choosing an answer straight away skips the tools.
+            if (!answerSelected)
+            {
+                if (!binocularsUsed && !IsHeld(binocularsGrab))
+                {
+                    AddTarget(binoculars);
+                    return;
+                }
+
+                if (!compassUsed && !IsHeld(compassGrab))
+                {
+                    AddTarget(compass);
+                    return;
+                }
+            }
+        }
+
+        if (!answerSelected)
+        {
+            AddTarget(radioResponseOptions);
+            return;
+        }
+
+        AddTarget(radioTransmitButton);
+    }
+
+    // =========================================================
+    // STEP 4: BOAT GUIDANCE
+    // =========================================================
+
+    private void HandleBoatWaiting(GameObject boat, Transform waypoint)
+    {
+        // Only waypoints with an encounter send a radio message
+        // (same rule as LighthouseGameManager).
+        if (boat == null ||
+            waypoint == null ||
+            waypoint.GetComponent<BoatRadioEncounter>() == null)
+        {
+            return;
+        }
+
+        boatsAwaitingAnswer.Add(boat);
+    }
+
+    private void HandleBoatAnswered(
+        GameObject boat,
+        BoatRadioResponseOption response)
+    {
+        boatsAwaitingAnswer.Remove(boat);
+
+        if (!boatToolsIntroduced)
+        {
+            // The first answered boat message counts, guided or not.
+            boatToolsIntroduced = true;
+
+            Log("First boat message answered.");
+        }
+    }
+
+    private void HandleBoatRemoved(GameObject boat)
+    {
+        boatsAwaitingAnswer.Remove(boat);
+        boatHighlights.Remove(boat);
+    }
+
+    private void HandleBinocularsGrabbed(
+        UnityEngine.XR.Interaction.Toolkit.SelectEnterEventArgs args)
+    {
+        binocularsUsed = true;
+    }
+
+    private void HandleCompassGrabbed(
+        UnityEngine.XR.Interaction.Toolkit.SelectEnterEventArgs args)
+    {
+        compassUsed = true;
+    }
+
+    private TutorialHighlight GetBoatHighlight(GameObject boat)
+    {
+        if (boat == null)
+            return null;
+
+        if (boatHighlights.TryGetValue(boat, out TutorialHighlight existing) &&
+            existing != null)
+        {
+            return existing;
+        }
+
+        // Boats are too far away for an outline: large marker only.
+        TutorialHighlight highlight = GetOrAddHighlight(
+            boat,
+            null,
+            boat.transform,
+            boatMarkerHeight,
+            boatMarkerSize
+        );
+
+        boatHighlights[boat] = highlight;
+
+        return highlight;
+    }
+
+    private void UpdateBoatLesson()
+    {
+        // The beacon clearance message may be ahead of the boat's in
+        // the radio queue; guide through it first if needed.
+        if (!gameManager.IsBeaconClearanceGranted)
+            AddBeaconAndRadioTargets();
+        else
+            AddRadioTargets();
+    }
+
+    // =========================================================
+    // STEP 3: FAULT LESSONS
+    // =========================================================
+
+    private void DetectNewProblems()
+    {
+        TryQueueLesson(Lesson.LensCleaning);
+        TryQueueLesson(Lesson.Mechanical);
+        TryQueueLesson(Lesson.OutOfFuel);
+        TryQueueLesson(Lesson.BoatGuidance);
+    }
+
+    private void TryQueueLesson(Lesson lesson)
+    {
+        if (taughtLessons.Contains(lesson) ||
+            pendingLessons.Contains(lesson) ||
+            currentLesson == lesson)
+        {
+            return;
+        }
+
+        bool appeared = lesson switch
+        {
+            Lesson.LensCleaning => gameManager.IsFresnelCleaningRequired,
+            Lesson.Mechanical => IsMechanicalFaultActive(),
+            Lesson.OutOfFuel =>
+                gameManager.CurrentGeneratorState ==
+                GeneratorController.GeneratorState.OutOfFuel,
+            Lesson.BoatGuidance => IsLessonProblemActive(lesson),
+            _ => false
+        };
+
+        if (!appeared)
+            return;
+
+        pendingLessons.Add(lesson);
+
+        Log($"Problem appeared for the first time: {lesson}. Lesson queued.");
+    }
+
+    private bool IsLessonProblemActive(Lesson lesson)
+    {
+        return lesson switch
+        {
+            Lesson.LensCleaning => gameManager.IsFresnelCleaningRequired,
+            Lesson.Mechanical => IsMechanicalFaultActive(),
+            Lesson.OutOfFuel => !gameManager.IsGeneratorRunning,
+            Lesson.BoatGuidance =>
+                !boatToolsIntroduced && boatsAwaitingAnswer.Count > 0,
+            _ => false
+        };
+    }
+
+    private bool IsMechanicalFaultActive()
+    {
+        return mechanicalFault != null &&
+               gameManager.IsFaultActive(mechanicalFault.FaultId);
+    }
+
+    private void UpdateLessons()
+    {
+        if (currentLesson == null && !TryStartNextLesson())
+            return;
+
+        Lesson lesson = currentLesson.Value;
+
+        if (!lessonProblemFixed && !IsLessonProblemActive(lesson))
+        {
+            lessonProblemFixed = true;
+
+            Log($"Lesson {lesson}: problem fixed.");
+        }
+
+        if (lessonProblemFixed)
+        {
+            UpdateWrapUp(lesson);
+            return;
+        }
+
+        switch (lesson)
+        {
+            case Lesson.LensCleaning:
+                UpdateLensLesson();
+                break;
+
+            case Lesson.Mechanical:
+                UpdateMechanicalLesson();
+                break;
+
+            case Lesson.OutOfFuel:
+                UpdateFuelLesson();
+                break;
+
+            case Lesson.BoatGuidance:
+                UpdateBoatLesson();
+                break;
+        }
+    }
+
+    private bool TryStartNextLesson()
+    {
+        while (pendingLessons.Count > 0)
+        {
+            Lesson next = pendingLessons[0];
+            pendingLessons.RemoveAt(0);
+
+            // Fixed without help while it was waiting: nothing to teach.
+            if (!IsLessonProblemActive(next))
+            {
+                taughtLessons.Add(next);
+
+                Log($"Lesson {next} skipped: already fixed by the player.");
+                continue;
+            }
+
+            currentLesson = next;
+            currentLessonName = next.ToString();
+
+            lessonWarningDone = false;
+            lessonWarningTimer = 0f;
+            lessonWarningLookTimer = 0f;
+            lessonProblemFixed = false;
+
+            Log($"Lesson started: {next}.");
+            return true;
+        }
+
+        return false;
+    }
+
+    private void FinishCurrentLesson()
+    {
+        if (currentLesson == null)
+            return;
+
+        taughtLessons.Add(currentLesson.Value);
+
+        Log($"Lesson finished: {currentLesson.Value}.");
+
+        currentLesson = null;
+        currentLessonName = "None";
+    }
+
+    /// <summary>
+    /// After the problem itself is fixed: if the beacon went dark during
+    /// the repair, guide the player back through the key switch and the
+    /// radio clearance. Ends immediately when clearance is still valid.
+    /// </summary>
+    private void UpdateWrapUp(Lesson lesson)
+    {
+        bool beaconBlockedByOtherProblem =
+            gameManager.IsBeaconOn && !gameManager.IsBeaconPowered;
+
+        if (gameManager.IsBeaconClearanceGranted ||
+            beaconBlockedByOtherProblem)
+        {
+            FinishCurrentLesson();
+            return;
+        }
+
+        AddBeaconAndRadioTargets();
+    }
+
+    /// <summary>
+    /// Highlights the warning light until the player has looked at it.
+    /// Skipped if the player is already holding the right tool, since
+    /// they clearly noticed the problem. Returns true while the warning
+    /// light is still being shown.
+    /// </summary>
+    private bool ShowWarningLight(
+        TutorialHighlight warningLight,
+        bool playerAlreadyActing)
+    {
+        if (lessonWarningDone)
+            return false;
+
+        if (warningLight == null || playerAlreadyActing)
+        {
+            lessonWarningDone = true;
+            return false;
+        }
+
+        AddTarget(warningLight);
+
+        lessonWarningTimer += Time.deltaTime;
+
+        if (IsLookingAt(warningLight.FocusPoint, warningLookAngle))
+            lessonWarningLookTimer += Time.deltaTime;
+
+        if (lessonWarningLookTimer >= warningLookDuration ||
+            lessonWarningTimer >= warningMaximumDuration)
+        {
+            lessonWarningDone = true;
+        }
+
+        return true;
+    }
+
+    private void UpdateLensLesson()
+    {
+        if (ShowWarningLight(
+                fresnelWarningLight,
+                IsHeld(cleaningClothGrab)))
+        {
+            return;
+        }
+
+        if (!IsHeld(cleaningClothGrab))
+        {
+            AddTarget(cleaningCloth);
+            return;
+        }
+
+        // The cloth only cleans while the lens is not rotating.
+        if (gameManager.IsBeaconPowered)
+        {
+            AddTarget(beaconKeySwitch);
+            return;
+        }
+
+        foreach (KeyValuePair<FresnelDirtSpot, TutorialHighlight> entry
+                 in dirtSpotHighlights)
+        {
+            FresnelDirtSpot spot = entry.Key;
+
+            if (spot != null &&
+                spot.gameObject.activeInHierarchy &&
+                !spot.IsCleaned)
+            {
+                AddTarget(entry.Value);
+            }
+        }
+    }
+
+    private void UpdateMechanicalLesson()
+    {
+        bool wrenchInUse = wrenchController != null &&
+                           (wrenchController.IsHeld ||
+                            wrenchController.IsLatched);
+
+        if (ShowWarningLight(mechanicalWarningLight, wrenchInUse))
+            return;
+
+        if (!wrenchInUse)
+        {
+            AddTarget(wrench);
+            return;
+        }
+
+        foreach (KeyValuePair<WrenchRepairPoint, TutorialHighlight> entry
+                 in boltHighlights)
+        {
+            WrenchRepairPoint bolt = entry.Key;
+
+            if (bolt != null &&
+                bolt.IsMechanicalFaultActive &&
+                !bolt.IsFullyTightened)
+            {
+                AddTarget(entry.Value);
+            }
+        }
+    }
+
+    private void UpdateFuelLesson()
+    {
+        GeneratorController.GeneratorState state =
+            gameManager.CurrentGeneratorState;
+
+        if (state == GeneratorController.GeneratorState.OutOfFuel)
+        {
+            if (ShowWarningLight(
+                    generatorWarningLight,
+                    IsHeld(jerrycanGrab)))
+            {
+                return;
+            }
+
+            AddTarget(IsHeld(jerrycanGrab) ? generatorFiller : jerrycan);
+            return;
+        }
+
+        // Refuelled already: the warning light has nothing to point at.
+        lessonWarningDone = true;
+
+        if (state == GeneratorController.GeneratorState.Off)
+            AddTarget(generatorPullCord);
+    }
+
+    // =========================================================
+    // TARGET MANAGEMENT
+    // =========================================================
+
+    private void AddTarget(TutorialHighlight highlight)
+    {
+        if (highlight != null)
+            nextTargets.Add(highlight);
+    }
+
+    private void ApplyTargets()
+    {
+        bool changed = false;
+
+        foreach (TutorialHighlight highlight in activeTargets)
+        {
+            if (highlight != null && !nextTargets.Contains(highlight))
+            {
+                highlight.SetHighlighted(false);
+                changed = true;
+            }
+        }
+
+        foreach (TutorialHighlight highlight in nextTargets)
+        {
+            if (!activeTargets.Contains(highlight))
+            {
+                highlight.SetHighlighted(true);
+                changed = true;
+            }
+        }
+
+        // Swap the sets instead of allocating new ones each frame.
+        HashSet<TutorialHighlight> previous = activeTargets;
+        activeTargets = nextTargets;
+        nextTargets = previous;
+
+        if (!changed)
+            return;
+
+        // Give the player a moment before the first off-screen ping.
+        nextPingTime = Time.time + 1.5f;
+
+        currentTargetsInfo = string.Join(
+            ", ",
+            System.Linq.Enumerable.Select(activeTargets, h => h.name)
+        );
+
+        if (activeTargets.Count > 0)
+            Log($"Highlighting: {currentTargetsInfo}.");
+    }
+
+    // =========================================================
+    // OFF-SCREEN SOUND CUE
+    // =========================================================
+
+    private void CreatePingSource()
+    {
+        if (!playOffScreenPing)
+            return;
+
+        GameObject pingObject = new GameObject("TutorialPing");
+        pingObject.transform.SetParent(transform, false);
+
+        pingSource = pingObject.AddComponent<AudioSource>();
+        pingSource.playOnAwake = false;
+        pingSource.spatialBlend = 1f;
+        pingSource.rolloffMode = AudioRolloffMode.Linear;
+        pingSource.minDistance = 1f;
+        pingSource.maxDistance = 20f;
+        pingSource.dopplerLevel = 0f;
+
+        if (pingClip == null)
+            pingClip = CreateChimeClip();
+    }
+
+    private void UpdatePing()
+    {
+        if (pingSource == null ||
+            activeTargets.Count == 0 ||
+            Time.time < nextPingTime)
+        {
+            return;
+        }
+
+        nextPingTime = Time.time + pingInterval;
+
+        // Only ping when none of the targets is in view. The sound comes
+        // from the nearest target (e.g. the binoculars, not the boat
+        // marker far out at sea).
+        TutorialHighlight pingTarget = null;
+        float nearestDistance = float.PositiveInfinity;
+
+        Vector3 listenerPosition = cachedCamera != null
+            ? cachedCamera.transform.position
+            : transform.position;
+
+        foreach (TutorialHighlight highlight in activeTargets)
+        {
+            if (highlight == null)
+                continue;
+
+            if (IsLookingAt(highlight.FocusPoint, offScreenAngle))
+                return;
+
+            float distance =
+                (highlight.FocusPoint - listenerPosition).sqrMagnitude;
+
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                pingTarget = highlight;
+            }
+        }
+
+        if (pingTarget == null)
+            return;
+
+        pingSource.transform.position = pingTarget.FocusPoint;
+        pingSource.PlayOneShot(pingClip, pingVolume);
+    }
+
+    private static AudioClip CreateChimeClip()
+    {
+        const int sampleRate = 44100;
+        const float duration = 0.7f;
+
+        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+        float[] samples = new float[sampleCount];
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (float)i / sampleRate;
+
+            // Two soft partials with a fast attack and exponential decay.
+            float attack = Mathf.Clamp01(t / 0.01f);
+            float decay = Mathf.Exp(-t * 6f);
+
+            float tone =
+                Mathf.Sin(2f * Mathf.PI * 880f * t) * 0.6f +
+                Mathf.Sin(2f * Mathf.PI * 1320f * t) * 0.3f;
+
+            samples[i] = tone * attack * decay * 0.5f;
+        }
+
+        AudioClip clip = AudioClip.Create(
+            "TutorialChime",
+            sampleCount,
+            1,
+            sampleRate,
+            false
+        );
+
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    // =========================================================
+    // HELPERS
+    // =========================================================
+
+    private bool IsLookingAt(Vector3 worldPoint, float maximumAngle)
+    {
+        if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
+            cachedCamera = Camera.main;
+
+        if (cachedCamera == null)
+            return false;
+
+        Transform view = cachedCamera.transform;
+        Vector3 toPoint = worldPoint - view.position;
+
+        if (toPoint.sqrMagnitude < 0.0001f)
+            return true;
+
+        return Vector3.Angle(view.forward, toPoint) <= maximumAngle;
+    }
+
+    private static bool IsHeld(XRGrabInteractable interactable)
+    {
+        return interactable != null && interactable.isSelected;
+    }
+
+    private void Log(string message)
+    {
+        if (enableDebugLogs)
+            Debug.Log($"[Tutorial] {message}", this);
+    }
+}

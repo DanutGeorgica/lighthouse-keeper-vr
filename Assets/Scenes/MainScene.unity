@@ -2346,7 +2346,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 178407967}
   m_SourcePrefab: {fileID: 100100000, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
 --- !u!4 &178407962 stripped
 Transform:
@@ -2358,6 +2361,49 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -1908446200816293362, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
   m_PrefabInstance: {fileID: 178407961}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &178407964 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2654178378653756301, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 178407961}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &178407965 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -442652349725993366, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 178407961}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &178407966 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 178407961}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &178407967
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 178407966}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 178407964}
+  - {fileID: 178407965}
+  - {fileID: 178407963}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.06
+  markerSize: 0.04
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &181752855 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -9192945815313622920, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -5648,6 +5694,7 @@ GameObject:
   - component: {fileID: 464260030}
   - component: {fileID: 464260031}
   - component: {fileID: 464260032}
+  - component: {fileID: 464260033}
   m_Layer: 0
   m_Name: Wrench
   m_TagString: Untagged
@@ -5898,6 +5945,32 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WrenchLatchGrabTransformer
   wrenchController: {fileID: 464260031}
+--- !u!114 &464260033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 464260026}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 1711813855936187944}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 0
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.1
+  markerSize: 0.03
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &464833763
 GameObject:
   m_ObjectHideFlags: 0
@@ -6912,6 +6985,7 @@ GameObject:
   - component: {fileID: 558996314}
   - component: {fileID: 558996316}
   - component: {fileID: 558996315}
+  - component: {fileID: 558996317}
   m_Layer: 5
   m_Name: ResponseHeader
   m_TagString: Untagged
@@ -7038,6 +7112,31 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 558996313}
   m_CullTransparentMesh: 1
+--- !u!114 &558996317
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 558996313}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers: []
+  useOutline: 0
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 558996314}
+  markerHeight: 0.035
+  markerSize: 0.04
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &559712770 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3527926292268211938, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -8650,7 +8749,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &651986076
 Transform:
   m_ObjectHideFlags: 0
@@ -8775,6 +8874,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: fd37ebbc5498f8c448f14bed548a7c4b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 655581622}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: fd37ebbc5498f8c448f14bed548a7c4b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 655581624}
   m_SourcePrefab: {fileID: 100100000, guid: fd37ebbc5498f8c448f14bed548a7c4b, type: 3}
 --- !u!1 &655581616 stripped
 GameObject:
@@ -8802,6 +8904,11 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.35, y: 0.4, z: 0.2}
   m_Center: {x: 0, y: 0.2, z: 0}
+--- !u!23 &655581618 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1071886121162830437, guid: fd37ebbc5498f8c448f14bed548a7c4b, type: 3}
+  m_PrefabInstance: {fileID: 655581615}
+  m_PrefabAsset: {fileID: 0}
 --- !u!114 &655581619
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8983,6 +9090,38 @@ MonoBehaviour:
   pourRate: 2.5
   enableDebugLogs: 0
   remainingFuel: 0
+--- !u!23 &655581623 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -5010809552524505663, guid: fd37ebbc5498f8c448f14bed548a7c4b, type: 3}
+  m_PrefabInstance: {fileID: 655581615}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &655581624
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 655581616}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 655581623}
+  - {fileID: 655581618}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 0
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.1
+  markerSize: 0.03
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &657705326 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 6655606862851547652, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -21296,7 +21435,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1234190562}
   m_SourcePrefab: {fileID: 100100000, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
 --- !u!4 &1234190557 stripped
 Transform:
@@ -21308,6 +21450,49 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -1908446200816293362, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
   m_PrefabInstance: {fileID: 1234190556}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &1234190559 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2654178378653756301, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 1234190556}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1234190560 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -442652349725993366, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 1234190556}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1234190561 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 1234190556}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1234190562
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1234190561}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 1234190559}
+  - {fileID: 1234190560}
+  - {fileID: 1234190558}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.06
+  markerSize: 0.04
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &1237205862 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 4454921436490355643, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -22373,8 +22558,8 @@ MonoBehaviour:
     isEnabled: 1
     spawnAutomatically: 1
     startsActive: 0
-    minimumInterval: 180
-    maximumInterval: 300
+    minimumInterval: 15
+    maximumInterval: 30
     affectsBeacon: 0
     spawnMode: 1
     onFaultActivated:
@@ -26936,6 +27121,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1711128101}
+  - component: {fileID: 1711128102}
   m_Layer: 0
   m_Name: Knob
   m_TagString: Untagged
@@ -26959,6 +27145,32 @@ Transform:
   - {fileID: 2069223382}
   m_Father: {fileID: 6170285382170197684}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1711128102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1711128100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 275966346398089529}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 6049568681031685100}
+  markerHeight: 0.06
+  markerSize: 0.032
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &1714724321 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 6320077194194995610, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -27088,7 +27300,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1722682406}
   m_SourcePrefab: {fileID: 100100000, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
 --- !u!4 &1722682401 stripped
 Transform:
@@ -27100,6 +27315,49 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -1908446200816293362, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
   m_PrefabInstance: {fileID: 1722682400}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &1722682403 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -442652349725993366, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 1722682400}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1722682404 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2654178378653756301, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 1722682400}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1722682405 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 1a39632ec570f56499562eb9195bf4c0, type: 3}
+  m_PrefabInstance: {fileID: 1722682400}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1722682406
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1722682405}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 1722682404}
+  - {fileID: 1722682403}
+  - {fileID: 1722682402}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.06
+  markerSize: 0.04
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &1725386055
 GameObject:
   m_ObjectHideFlags: 0
@@ -29500,6 +29758,92 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &1860734552
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1860734554}
+  - component: {fileID: 1860734553}
+  m_Layer: 0
+  m_Name: Tutorial
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1860734553
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1860734552}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40eb81a6da96b9843b64d5a570210083, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialManager
+  tutorialEnabled: 1
+  startDelay: 2
+  gameManager: {fileID: 1339552187}
+  beaconKeySwitch: {fileID: 8224859950085093450}
+  radioPowerSwitch: {fileID: 8045204990779438965}
+  radioFrequencyKnob: {fileID: 1711128102}
+  radioResponseOptions: {fileID: 558996317}
+  radioTransmitButton: {fileID: 6952350611682282745}
+  fresnelWarningLight: {fileID: 178407967}
+  mechanicalWarningLight: {fileID: 1234190562}
+  generatorWarningLight: {fileID: 1722682406}
+  warningLookDuration: 2.5
+  warningLookAngle: 20
+  warningMaximumDuration: 30
+  cleaningCloth: {fileID: 3469287838275833473}
+  cleaningClothGrab: {fileID: 0}
+  fresnelDirtSpawner: {fileID: 1067748237}
+  dirtMarkerHeight: 0.09
+  dirtMarkerSize: 0.05
+  wrench: {fileID: 464260033}
+  wrenchController: {fileID: 0}
+  mechanicalFault: {fileID: 862954904}
+  boltMarkerHeight: 0.07
+  boltMarkerSize: 0.04
+  jerrycan: {fileID: 655581624}
+  jerrycanGrab: {fileID: 0}
+  generatorFiller: {fileID: 2111907051}
+  generatorPullCord: {fileID: 8812372487887129135}
+  boatSpawner: {fileID: 422684647}
+  binoculars: {fileID: 5479737077778140281}
+  compass: {fileID: 6871899673812770504}
+  boatMarkerHeight: 3
+  boatMarkerSize: 3
+  playOffScreenPing: 1
+  pingClip: {fileID: 0}
+  pingVolume: 0.5
+  pingInterval: 4
+  offScreenAngle: 45
+  enableDebugLogs: 1
+  introCompleted: 0
+  currentLessonName: None
+  currentTargetsInfo: 
+--- !u!4 &1860734554
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1860734552}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1861062179 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -8679843944844864708, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -34291,6 +34635,7 @@ GameObject:
   - component: {fileID: 2111907048}
   - component: {fileID: 2111907049}
   - component: {fileID: 2111907050}
+  - component: {fileID: 2111907051}
   m_Layer: 0
   m_Name: FuelFillZone
   m_TagString: Untagged
@@ -34352,6 +34697,31 @@ MonoBehaviour:
   currentFuel: 0
   ledDisplay: {fileID: 919132149620011963}
   enableDebugLogs: 0
+--- !u!114 &2111907051
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2111907047}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers: []
+  useOutline: 0
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.15
+  markerSize: 0.065
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &2114976970 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3941223007979279350, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -34830,6 +35200,7 @@ GameObject:
   - component: {fileID: 6073811643566748324}
   - component: {fileID: 8045204990779438963}
   - component: {fileID: 8045204990779438964}
+  - component: {fileID: 8045204990779438965}
   m_Layer: 0
   m_Name: PowerSwitchBase
   m_TagString: Untagged
@@ -35706,6 +36077,7 @@ GameObject:
   - component: {fileID: 3469287838275833471}
   - component: {fileID: 3469287838275833470}
   - component: {fileID: 3469287838275833472}
+  - component: {fileID: 3469287838275833473}
   m_Layer: 0
   m_Name: linen_cloth
   m_TagString: Untagged
@@ -37676,6 +38048,7 @@ GameObject:
   - component: {fileID: 3592787563992966436}
   - component: {fileID: 6952350611682282744}
   - component: {fileID: 4149933485684441035}
+  - component: {fileID: 6952350611682282745}
   m_Layer: 0
   m_Name: PushToTalkHousing
   m_TagString: Untagged
@@ -38216,6 +38589,32 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.0020956935, y: 0.001962196, z: 0.000399987}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &3469287838275833473
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 919132148361648994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 1711813854282087095}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.07
+  markerSize: 0.05
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!33 &3469287838281454269
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -39629,8 +40028,41 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1038340769845557103, guid: afe0f50106b6db34f89227c395a7b312, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5479737077778140281}
   m_SourcePrefab: {fileID: 100100000, guid: afe0f50106b6db34f89227c395a7b312, type: 3}
+--- !u!1 &5479737077778140280 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1038340769845557103, guid: afe0f50106b6db34f89227c395a7b312, type: 3}
+  m_PrefabInstance: {fileID: 5479737077778140279}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5479737077778140281
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5479737077778140280}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers: []
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.07
+  markerSize: 0.05
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &5501105853165275199
 GameObject:
   m_ObjectHideFlags: 0
@@ -40650,8 +41082,41 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3103474786172563060, guid: 82e11e84edfbfd84ebc8c00ff53fde38, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6871899673812770504}
   m_SourcePrefab: {fileID: 100100000, guid: 82e11e84edfbfd84ebc8c00ff53fde38, type: 3}
+--- !u!1 &6871899673812770503 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3103474786172563060, guid: 82e11e84edfbfd84ebc8c00ff53fde38, type: 3}
+  m_PrefabInstance: {fileID: 6871899673812770502}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6871899673812770504
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6871899673812770503}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers: []
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.07
+  markerSize: 0.05
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &6927041016407613967
 GameObject:
   m_ObjectHideFlags: 0
@@ -40701,6 +41166,33 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2894713953135072887}
   m_Mesh: {fileID: 3825037468072419696, guid: 1a29e559d1c75db42b6f2d8cbb041399, type: 3}
+--- !u!114 &6952350611682282745
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2894713953135072887}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 4149933485684441035}
+  - {fileID: 7437618002559902962}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.06
+  markerSize: 0.032
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!33 &6962699070357064052
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -41931,6 +42423,33 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 0
+--- !u!114 &8045204990779438965
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 276262059229810413}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 8045204990779438963}
+  - {fileID: 5989820772964453570}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.06
+  markerSize: 0.032
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!33 &8053837503330862082
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -42060,8 +42579,52 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2256694681679087273, guid: 39f875c33b2347b419290906c0d56a6b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8224859950085093450}
   m_SourcePrefab: {fileID: 100100000, guid: 39f875c33b2347b419290906c0d56a6b, type: 3}
+--- !u!4 &8224859950085093447 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2176460861672620664, guid: 39f875c33b2347b419290906c0d56a6b, type: 3}
+  m_PrefabInstance: {fileID: 8224859950085093446}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8224859950085093448 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8848535279302449303, guid: 39f875c33b2347b419290906c0d56a6b, type: 3}
+  m_PrefabInstance: {fileID: 8224859950085093446}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8224859950085093449 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2256694681679087273, guid: 39f875c33b2347b419290906c0d56a6b, type: 3}
+  m_PrefabInstance: {fileID: 8224859950085093446}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8224859950085093450
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8224859950085093449}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 8224859950085093448}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 8224859950085093447}
+  markerHeight: 0.07
+  markerSize: 0.05
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!4 &8262925307640936731
 Transform:
   m_ObjectHideFlags: 0
@@ -42685,8 +43248,47 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6981782304705504022, guid: 54d1058367545d4449e033a4cfa482d6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8812372487887129135}
   m_SourcePrefab: {fileID: 100100000, guid: 54d1058367545d4449e033a4cfa482d6, type: 3}
+--- !u!23 &8812372487887129133 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5024279499959781646, guid: 54d1058367545d4449e033a4cfa482d6, type: 3}
+  m_PrefabInstance: {fileID: 8812372487887129132}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8812372487887129134 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6981782304705504022, guid: 54d1058367545d4449e033a4cfa482d6, type: 3}
+  m_PrefabInstance: {fileID: 8812372487887129132}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8812372487887129135
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8812372487887129134}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 8812372487887129133}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.07
+  markerSize: 0.05
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!4 &8820630584606358246
 Transform:
   m_ObjectHideFlags: 0
@@ -42929,5 +43531,6 @@ SceneRoots:
   - {fileID: 651986076}
   - {fileID: 577116440}
   - {fileID: 1339552186}
+  - {fileID: 1860734554}
   - {fileID: 447661402}
   - {fileID: 605381399}

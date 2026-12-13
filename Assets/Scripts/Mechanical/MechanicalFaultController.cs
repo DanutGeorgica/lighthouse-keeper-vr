@@ -57,6 +57,17 @@ public class MechanicalFaultController : MonoBehaviour
     // PUBLIC PROPERTIES
     // =========================================================
 
+    public string FaultId => faultId;
+
+    public IReadOnlyList<WrenchRepairPoint> RepairPoints
+    {
+        get
+        {
+            InitializeRepairPoints();
+            return repairPoints;
+        }
+    }
+
     public bool IsFaultActive => isFaultActive;
 
     public bool IsRepairCompleted => isRepairCompleted;
