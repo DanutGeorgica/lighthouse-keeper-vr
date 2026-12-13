@@ -125,6 +125,13 @@ public class LighthouseGameManager : MonoBehaviour
     private float interiorLightsFuelConsumptionPerMinute = 0.1f;
 
     [Tooltip(
+        "Additional fuel consumed while the radar " +
+        "is switched ON and powered."
+    )]
+    [SerializeField, Min(0f)]
+    private float radarFuelConsumptionPerMinute = 0.1f;
+
+    [Tooltip(
         "The generator is considered low on fuel below this percentage."
     )]
     [SerializeField, Range(0f, 1f)]
@@ -155,6 +162,19 @@ public class LighthouseGameManager : MonoBehaviour
 
     [Header("Interior Lights Runtime Information")]
     [SerializeField] private bool areInteriorLightsPowered;
+
+    // =========================================================
+    // RADAR
+    // =========================================================
+
+    [Header("Radar")]
+    [SerializeField] private RadarDisplay radarDisplay;
+
+    [Tooltip("Must match the starting position of the radar's power lever.")]
+    [SerializeField] private bool radarStartsOn = false;
+
+    [Header("Radar Runtime Information")]
+    [SerializeField] private bool isRadarPowered;
 
     // =========================================================
     // RADIO POWER
@@ -228,6 +248,10 @@ public class LighthouseGameManager : MonoBehaviour
     public bool AreInteriorLightsOn { get; private set; }
 
     public bool AreInteriorLightsPowered => areInteriorLightsPowered;
+
+    public bool IsRadarOn { get; private set; }
+
+    public bool IsRadarPowered => isRadarPowered;
 
     public bool IsFresnelCleaningRequired =>
         isFresnelCleaningRequired;
@@ -363,6 +387,10 @@ public class LighthouseGameManager : MonoBehaviour
 
     public event Action<bool> InteriorLightsPoweredChanged;
 
+    public event Action<bool> RadarChanged;
+
+    public event Action<bool> RadarPoweredChanged;
+
     public event Action FoghornTriggered;
 
     // Fresnel maintenance.
@@ -461,6 +489,8 @@ public class LighthouseGameManager : MonoBehaviour
 
         // Interior lights start ON as a requested switch state.
         ApplyInteriorLights(true, false);
+
+        ApplyRadarState(radarStartsOn, false);
 
         RecalculateGeneratorFuelConsumption();
 
@@ -1113,6 +1143,9 @@ public class LighthouseGameManager : MonoBehaviour
 
             if (areInteriorLightsPowered)
                 totalConsumption += interiorLightsFuelConsumptionPerMinute;
+
+            if (isRadarPowered)
+                totalConsumption += radarFuelConsumptionPerMinute;
         }
 
         bool consumptionChanged = !Mathf.Approximately(
@@ -1478,6 +1511,60 @@ public class LighthouseGameManager : MonoBehaviour
         ApplyBeaconOutputPower();
 
         ApplyInteriorLightsOutputPower();
+
+        ApplyRadarOutputPower();
+    }
+
+    // =========================================================
+    // RADAR
+    // =========================================================
+
+    public void SetRadarPower(bool powered)
+    {
+        ApplyRadarState(powered, true);
+    }
+
+    private void ApplyRadarState(bool powered, bool notify)
+    {
+        bool stateChanged = IsRadarOn != powered;
+
+        // Remember the physical switch position during a generator outage.
+
+        IsRadarOn = powered;
+
+        ApplyRadarOutputPower();
+
+        RecalculateGeneratorFuelConsumption();
+
+        if (notify && stateChanged)
+            RadarChanged?.Invoke(powered);
+
+        Log(
+            $"Radar switch is now {(powered ? "ON" : "OFF")}. " +
+            $"Actual power: {(isRadarPowered ? "ON" : "OFF")}."
+        );
+    }
+
+    private void ApplyRadarOutputPower()
+    {
+        bool shouldBePowered = IsRadarOn && IsGeneratorRunning;
+
+        bool powerStateChanged = isRadarPowered != shouldBePowered;
+
+        isRadarPowered = shouldBePowered;
+
+        if (radarDisplay != null)
+            radarDisplay.SetPowered(shouldBePowered);
+
+        if (powerStateChanged)
+        {
+            RadarPoweredChanged?.Invoke(isRadarPowered);
+
+            Log(
+                $"Radar actual power is now " +
+                $"{(isRadarPowered ? "ON" : "OFF")}."
+            );
+        }
     }
 
     // =========================================================

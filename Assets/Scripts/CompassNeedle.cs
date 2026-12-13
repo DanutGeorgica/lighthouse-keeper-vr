@@ -7,6 +7,8 @@ public class CompassNeedle : MonoBehaviour
     [SerializeField] private Transform needleAxis;
     [SerializeField] private Vector3 worldNorth = Vector3.forward;
 
+    public Vector3 WorldNorth => worldNorth;
+
     [Header("Spring Movement")]
     [SerializeField] private float springStrength = 4f;
     [SerializeField] private float damping = 3f;
