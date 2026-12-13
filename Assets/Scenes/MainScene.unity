@@ -3203,6 +3203,11 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 212370497460711607, guid: cc7edc06fac61fc4492cd3c5e6fc1e24, type: 3}
+--- !u!23 &282171608 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -6770826232075036638, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
+  m_PrefabInstance: {fileID: 1222532342}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &286530755 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8826444608211256350, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -10922,7 +10927,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4608483878104684758, guid: 4824b847eaad8c94fbd9ff0e48fc1ffb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1643972538}
   m_SourcePrefab: {fileID: 100100000, guid: 4824b847eaad8c94fbd9ff0e48fc1ffb, type: 3}
 --- !u!4 &819902899 stripped
 Transform:
@@ -21598,6 +21606,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1222532348}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1222532349}
   m_SourcePrefab: {fileID: 100100000, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
 --- !u!1 &1222532343 stripped
 GameObject:
@@ -21663,6 +21674,39 @@ MonoBehaviour:
   currentRangeStep: 0
   currentRange: 0
   trackedContacts: 0
+--- !u!114 &1222532349
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1222532343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers:
+  - {fileID: 1222532345}
+  - {fileID: 282171608}
+  - {fileID: 2051991624}
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 1452255471}
+  markerHeight: 0.07
+  markerSize: 0.05
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
+--- !u!4 &1222532352 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -456551415256535319, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
+  m_PrefabInstance: {fileID: 1222532342}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1230855635 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7801681294144174421, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -24204,6 +24248,11 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -2600845275519042951, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
+--- !u!4 &1452255471 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1513815271680538315, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
+  m_PrefabInstance: {fileID: 1222532342}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1452343703 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -3923265405096383204, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -26849,6 +26898,36 @@ MonoBehaviour:
   enableDebugLogs: 0
   currentDirtAmount: 0
   isCleaned: 0
+--- !u!1 &1643972537 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4608483878104684758, guid: 4824b847eaad8c94fbd9ff0e48fc1ffb, type: 3}
+  m_PrefabInstance: {fileID: 819902898}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1643972538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1643972537}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9aad94c14c2a174bb3c56b5b0c71df9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialHighlight
+  targetRenderers: []
+  useOutline: 1
+  highlightMaterial: {fileID: 0}
+  showMarker: 1
+  markerAnchor: {fileID: 0}
+  markerHeight: 0.06
+  markerSize: 0.04
+  markerBobAmplitude: 0.015
+  markerBobSpeed: 2.5
+  markerSpinSpeed: 90
+  fadeDuration: 0.3
+  isHighlighted: 0
+  currentIntensity: 0
 --- !u!1 &1645008358 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -7719922648726527173, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
@@ -30275,6 +30354,11 @@ MonoBehaviour:
   generatorFiller: {fileID: 2111907051}
   generatorPullCord: {fileID: 8812372487887129135}
   boatSpawner: {fileID: 422684647}
+  radarPowerLever: {fileID: 1643972538}
+  radar: {fileID: 1222532349}
+  radarScreen: {fileID: 1222532352}
+  radarLookDuration: 2
+  radarLookAngle: 20
   binoculars: {fileID: 5479737077778140281}
   compass: {fileID: 6871899673812770504}
   boatMarkerHeight: 3
@@ -34430,6 +34514,11 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: -7233942821250235938, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}
+--- !u!23 &2051991624 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3319981992221817926, guid: ff103f6f81347c1449fd48afe10baafc, type: 3}
+  m_PrefabInstance: {fileID: 1222532342}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &2058770276 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: -5750031326188001068, guid: a4da5fdb791d18a4ca0a5541afa324b6, type: 3}

@@ -13,6 +13,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 ///                  (lens cleaning, mechanical, out of fuel), highlight
 ///                  its warning light, then the tool, then the target.
 /// Step 4 - Boats:  the first boat radio message: radio steps, plus the
+///                  radar (power lever, then reading the screen), the
 ///                  binoculars (with a marker over the waiting boat)
 ///                  and the compass before the answer is chosen.
 ///
@@ -141,6 +142,23 @@ public class TutorialManager : MonoBehaviour
     [Header("Boat Guidance")]
     [SerializeField] private BoatSpawner boatSpawner;
 
+    [SerializeField] private TutorialHighlight radarPowerLever;
+
+    [Tooltip("Highlight on the radar unit, shown while it should be read.")]
+    [SerializeField] private TutorialHighlight radar;
+
+    [Tooltip("Centre of the radar screen, used to tell if the player looks at it.")]
+    [SerializeField] private Transform radarScreen;
+
+    [Tooltip(
+        "Seconds the player must look at the working radar to count as " +
+        "having read it. Counted from the start of the scene, so reading " +
+        "it before the first boat calls skips the step."
+    )]
+    [SerializeField, Min(0f)] private float radarLookDuration = 2f;
+
+    [SerializeField, Range(5f, 45f)] private float radarLookAngle = 20f;
+
     [SerializeField] private TutorialHighlight binoculars;
 
     [SerializeField] private TutorialHighlight compass;
@@ -230,6 +248,10 @@ public class TutorialManager : MonoBehaviour
     private bool binocularsUsed;
 
     private bool compassUsed;
+
+    private bool radarRead;
+
+    private float radarLookTimer;
 
     private XRGrabInteractable binocularsGrab;
 
@@ -443,6 +465,8 @@ public class TutorialManager : MonoBehaviour
     {
         nextTargets.Clear();
 
+        TrackRadarReading();
+
         if (tutorialEnabled &&
             Time.timeSinceLevelLoad >= startDelay)
         {
@@ -547,6 +571,25 @@ public class TutorialManager : MonoBehaviour
             // Choosing an answer straight away skips the tools.
             if (!answerSelected)
             {
+                // Radar first: it shows where the boat is.
+                if (!radarRead)
+                {
+                    if (!gameManager.IsRadarOn)
+                    {
+                        AddTarget(radarPowerLever);
+                        return;
+                    }
+
+                    // Switched on and working: read it. Switched on but
+                    // without power (generator off): skip, there is
+                    // nothing to read.
+                    if (gameManager.IsRadarPowered)
+                    {
+                        AddTarget(radar);
+                        return;
+                    }
+                }
+
                 if (!binocularsUsed && !IsHeld(binocularsGrab))
                 {
                     AddTarget(binoculars);
@@ -607,6 +650,31 @@ public class TutorialManager : MonoBehaviour
     {
         boatsAwaitingAnswer.Remove(boat);
         boatHighlights.Remove(boat);
+    }
+
+    /// <summary>
+    /// Runs every frame from the start of the scene (even before the
+    /// tutorial starts or while it is disabled), so reading the radar
+    /// ahead of time skips the radar step later.
+    /// </summary>
+    private void TrackRadarReading()
+    {
+        if (radarRead || radarScreen == null || gameManager == null)
+            return;
+
+        // Only looking at a working radar counts.
+        if (!gameManager.IsRadarPowered)
+            return;
+
+        if (IsLookingAt(radarScreen.position, radarLookAngle))
+            radarLookTimer += Time.deltaTime;
+
+        if (radarLookTimer >= radarLookDuration)
+        {
+            radarRead = true;
+
+            Log("Radar has been read.");
+        }
     }
 
     private void HandleBinocularsGrabbed(
