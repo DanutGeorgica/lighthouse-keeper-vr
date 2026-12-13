@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
 /// Visual (text-free) tutorial.
@@ -10,7 +11,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// Step 2 - Radio:  power switch -> frequency knob -> response options
 ///                  -> transmit button, until beacon clearance is granted.
 /// Step 3 - Faults: the first time each warning-light fault appears
-///                  (lens cleaning, mechanical, out of fuel), highlight
+///                  (lens cleaning, mechanical, out of fuel, blown fuse), highlight
 ///                  its warning light, then the tool, then the target.
 /// Step 4 - Boats:  the first boat radio message: radio steps, plus the
 ///                  radar (power lever, then reading the screen), the
@@ -37,7 +38,8 @@ public class TutorialManager : MonoBehaviour
         LensCleaning,
         Mechanical,
         OutOfFuel,
-        BoatGuidance
+        BoatGuidance,
+        BlownFuse
     }
 
     // =========================================================
@@ -124,6 +126,23 @@ public class TutorialManager : MonoBehaviour
     // =========================================================
     // GENERATOR
     // =========================================================
+
+    [Header("Fuse Box")]
+    [SerializeField] private FuseBox fuseBox;
+
+    [SerializeField] private TutorialHighlight fuseWarningLight;
+
+    [Tooltip("Highlight on the power box door (panel + handle).")]
+    [SerializeField] private TutorialHighlight powerBoxDoor;
+
+    [SerializeField] private HingeJoint powerBoxDoorHinge;
+
+    [Tooltip("The door counts as open beyond this hinge angle, in degrees.")]
+    [SerializeField, Range(5f, 100f)] private float powerBoxDoorOpenAngle = 35f;
+
+    [SerializeField] private float fuseMarkerHeight = 0.04f;
+
+    [SerializeField] private float fuseMarkerSize = 0.025f;
 
     [Header("Generator")]
     [SerializeField] private TutorialHighlight jerrycan;
@@ -231,6 +250,12 @@ public class TutorialManager : MonoBehaviour
         boltHighlights =
             new List<KeyValuePair<WrenchRepairPoint, TutorialHighlight>>();
 
+    private readonly Dictionary<Fuse, TutorialHighlight> fuseHighlights =
+        new Dictionary<Fuse, TutorialHighlight>();
+
+    private readonly Dictionary<XRSocketInteractor, TutorialHighlight>
+        slotHighlights = new Dictionary<XRSocketInteractor, TutorialHighlight>();
+
     // Boats waiting at a radio-encounter waypoint whose message has
     // not been answered yet.
     private readonly HashSet<GameObject> boatsAwaitingAnswer =
@@ -288,6 +313,8 @@ public class TutorialManager : MonoBehaviour
         CreateDirtSpotHighlights();
 
         CreateBoltHighlights();
+
+        CreateFuseHighlights();
 
         CreatePingSource();
 
@@ -734,6 +761,7 @@ public class TutorialManager : MonoBehaviour
         TryQueueLesson(Lesson.Mechanical);
         TryQueueLesson(Lesson.OutOfFuel);
         TryQueueLesson(Lesson.BoatGuidance);
+        TryQueueLesson(Lesson.BlownFuse);
     }
 
     private void TryQueueLesson(Lesson lesson)
@@ -753,6 +781,7 @@ public class TutorialManager : MonoBehaviour
                 gameManager.CurrentGeneratorState ==
                 GeneratorController.GeneratorState.OutOfFuel,
             Lesson.BoatGuidance => IsLessonProblemActive(lesson),
+            Lesson.BlownFuse => IsLessonProblemActive(lesson),
             _ => false
         };
 
@@ -771,6 +800,8 @@ public class TutorialManager : MonoBehaviour
             Lesson.LensCleaning => gameManager.IsFresnelCleaningRequired,
             Lesson.Mechanical => IsMechanicalFaultActive(),
             Lesson.OutOfFuel => !gameManager.IsGeneratorRunning,
+            Lesson.BlownFuse =>
+                fuseBox != null && gameManager.IsFaultActive(fuseBox.FaultId),
             Lesson.BoatGuidance =>
                 !boatToolsIntroduced && boatsAwaitingAnswer.Count > 0,
             _ => false
@@ -815,6 +846,10 @@ public class TutorialManager : MonoBehaviour
 
             case Lesson.OutOfFuel:
                 UpdateFuelLesson();
+                break;
+
+            case Lesson.BlownFuse:
+                UpdateFuseLesson();
                 break;
 
             case Lesson.BoatGuidance:
@@ -1010,6 +1045,162 @@ public class TutorialManager : MonoBehaviour
 
         if (state == GeneratorController.GeneratorState.Off)
             AddTarget(generatorPullCord);
+    }
+
+    // =========================================================
+    // BLOWN FUSE LESSON
+    // =========================================================
+
+    private void CreateFuseHighlights()
+    {
+        // Every fuse in the scene (seated, spare or loose) can be pointed
+        // at. Both visuals are outlined; only the active one is visible.
+        foreach (Fuse fuse in FindObjectsByType<Fuse>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            Renderer[] renderers =
+                fuse.GetComponentsInChildren<MeshRenderer>(true);
+
+            fuseHighlights[fuse] = GetOrAddHighlight(
+                fuse.gameObject,
+                renderers,
+                fuse.transform,
+                fuseMarkerHeight,
+                fuseMarkerSize
+            );
+        }
+
+        if (fuseBox == null)
+            return;
+
+        // Empty slots: marker only, floating just above the clip.
+        foreach (XRSocketInteractor socket in fuseBox.SlotSockets)
+        {
+            slotHighlights[socket] = GetOrAddHighlight(
+                socket.gameObject,
+                null,
+                socket.transform,
+                fuseMarkerHeight,
+                fuseMarkerSize
+            );
+        }
+    }
+
+    private void UpdateFuseLesson()
+    {
+        if (fuseBox == null)
+        {
+            FinishCurrentLesson();
+            return;
+        }
+
+        bool doorOpen = powerBoxDoorHinge == null ||
+                        powerBoxDoorHinge.angle >= powerBoxDoorOpenAngle;
+
+        Fuse heldFuse = GetHeldFuse();
+
+        // Door already open or a fuse in hand: the player is on it.
+        if (ShowWarningLight(fuseWarningLight, doorOpen || heldFuse != null))
+            return;
+
+        if (!doorOpen)
+        {
+            AddTarget(powerBoxDoor);
+            return;
+        }
+
+        // 1. Pull the blown fuse.
+        if (fuseBox.TryGetBlownSlot(out XRSocketInteractor _, out Fuse blown))
+        {
+            AddTarget(GetFuseHighlight(blown));
+            return;
+        }
+
+        XRSocketInteractor emptySlot = fuseBox.GetEmptySlot();
+
+        if (emptySlot == null)
+            return;
+
+        // 3. Holding a good fuse: show where it goes.
+        if (heldFuse != null && !heldFuse.IsBlown)
+        {
+            if (slotHighlights.TryGetValue(emptySlot, out TutorialHighlight slot))
+                AddTarget(slot);
+
+            return;
+        }
+
+        // 2. Take a good spare (preferably from the door rack).
+        Fuse spare = FindSpareFuse();
+
+        if (spare != null)
+            AddTarget(GetFuseHighlight(spare));
+    }
+
+    private TutorialHighlight GetFuseHighlight(Fuse fuse)
+    {
+        return fuse != null &&
+               fuseHighlights.TryGetValue(fuse, out TutorialHighlight highlight)
+            ? highlight
+            : null;
+    }
+
+    /// <summary>A fuse held in a hand (not one sitting in a socket).</summary>
+    private Fuse GetHeldFuse()
+    {
+        foreach (Fuse fuse in fuseHighlights.Keys)
+        {
+            if (fuse == null)
+                continue;
+
+            XRGrabInteractable grab = fuse.GetComponent<XRGrabInteractable>();
+
+            if (grab != null &&
+                grab.isSelected &&
+                !(grab.firstInteractorSelecting is XRSocketInteractor))
+            {
+                return fuse;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// An intact fuse that is not already seated in a circuit slot.
+    /// Fuses on the spare rack are preferred over loose ones.
+    /// </summary>
+    private Fuse FindSpareFuse()
+    {
+        Fuse loose = null;
+
+        foreach (Fuse fuse in fuseHighlights.Keys)
+        {
+            if (fuse == null || fuse.IsBlown)
+                continue;
+
+            XRGrabInteractable grab = fuse.GetComponent<XRGrabInteractable>();
+
+            if (grab == null)
+                continue;
+
+            if (grab.isSelected &&
+                fuseBox.IsSlotSocket(grab.firstInteractorSelecting))
+            {
+                continue;
+            }
+
+            if (grab.isSelected &&
+                grab.firstInteractorSelecting is XRSocketInteractor)
+            {
+                return fuse;
+            }
+
+            if (loose == null)
+                loose = fuse;
+        }
+
+        return loose;
     }
 
     // =========================================================

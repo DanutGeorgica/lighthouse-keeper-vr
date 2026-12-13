@@ -181,6 +181,34 @@ public class FuseBox : MonoBehaviour
         return false;
     }
 
+    /// <summary>The circuit slot sockets (not the spare rack).</summary>
+    public IEnumerable<XRSocketInteractor> SlotSockets
+    {
+        get
+        {
+            foreach (FuseSlot slot in slots)
+            {
+                if (slot != null && slot.socket != null)
+                    yield return slot.socket;
+            }
+        }
+    }
+
+    /// <summary>True if the given interactor is one of the circuit slots.</summary>
+    public bool IsSlotSocket(object interactor)
+    {
+        foreach (FuseSlot slot in slots)
+        {
+            if (slot != null && slot.socket != null &&
+                ReferenceEquals(slot.socket, interactor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>First slot that is empty, for the tutorial.</summary>
     public XRSocketInteractor GetEmptySlot()
     {

@@ -42,6 +42,16 @@ public class ControlPanelWarningLights : MonoBehaviour
     private string mechanicalFaultId = "BeaconMechanicalFault";
 
     // =========================================================
+    // FUSE WARNING
+    // =========================================================
+
+    [Header("Fuse Warning")]
+    [Tooltip("Lit while any circuit's fuse is blown or missing.")]
+    [SerializeField]
+    private WarningIndicator fuseIndicator =
+        new WarningIndicator();
+
+    // =========================================================
     // RUNTIME INFORMATION
     // =========================================================
 
@@ -50,6 +60,7 @@ public class ControlPanelWarningLights : MonoBehaviour
     private bool lastGeneratorState;
     private bool lastFresnelState;
     private bool lastMechanicalState;
+    private bool lastFuseState;
 
     // =========================================================
     // WARNING INDICATOR
@@ -133,6 +144,19 @@ public class ControlPanelWarningLights : MonoBehaviour
         bool mechanicalFaultActive =
             gameManager.IsFaultActive(mechanicalFaultId);
 
+        // Fuses: any circuit without an intact fuse (blown or pulled out).
+        bool fuseProblem = false;
+
+        foreach (PowerCircuit circuit in
+                 (PowerCircuit[])System.Enum.GetValues(typeof(PowerCircuit)))
+        {
+            if (!gameManager.IsCircuitFuseOk(circuit))
+            {
+                fuseProblem = true;
+                break;
+            }
+        }
+
         // Update only when a state changes.
         if (!hasAppliedInitialState ||
             generatorEmpty != lastGeneratorState)
@@ -153,6 +177,13 @@ public class ControlPanelWarningLights : MonoBehaviour
         {
             mechanicalIndicator.SetLit(mechanicalFaultActive);
             lastMechanicalState = mechanicalFaultActive;
+        }
+
+        if (!hasAppliedInitialState ||
+            fuseProblem != lastFuseState)
+        {
+            fuseIndicator.SetLit(fuseProblem);
+            lastFuseState = fuseProblem;
         }
 
         hasAppliedInitialState = true;
