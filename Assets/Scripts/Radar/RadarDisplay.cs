@@ -10,6 +10,8 @@ using UnityEngine;
 ///   then fades, so the picture is deliberately approximate.
 /// - Boats (from BoatSpawner) are bright echoes, obstacles (children of
 ///   the obstacles root) are dimmer fixed echoes.
+/// - Moving boats leave an echo trail: their previous sweep positions
+///   stay as smaller, fading dots, which shows their heading.
 /// - The screen is aligned to the room: the top of the screen is the
 ///   direction the player faces when looking at the radar. North is
 ///   marked on the rim, using the compass's north.
@@ -24,7 +26,13 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class RadarDisplay : MonoBehaviour
 {
-    private const int MaxBlips = 32;
+    // Must match MAX_BLIPS in RadarScreen.shader.
+    private const int MaxBlips = 64;
+
+    // Blip type codes sent to the shader in the w component.
+    private const float BlipObstacle = 0f;
+    private const float BlipBoat = 1f;
+    private const float BlipTrailBase = 2f; // 2 + strength (0..1)
 
     private static readonly int ScreenCenterId = Shader.PropertyToID("_ScreenCenter");
     private static readonly int ScreenRightId = Shader.PropertyToID("_ScreenRight");
@@ -35,6 +43,7 @@ public class RadarDisplay : MonoBehaviour
     private static readonly int RingSpacingId = Shader.PropertyToID("_RingSpacing");
     private static readonly int PowerId = Shader.PropertyToID("_Power");
     private static readonly int EchoFadeId = Shader.PropertyToID("_EchoFade");
+    private static readonly int TrailFadeId = Shader.PropertyToID("_TrailFade");
     private static readonly int BlipsId = Shader.PropertyToID("_Blips");
     private static readonly int BlipCountId = Shader.PropertyToID("_BlipCount");
 
@@ -98,6 +107,25 @@ public class RadarDisplay : MonoBehaviour
     [SerializeField, Min(0.1f)] private float echoFadeTime = 1.6f;
 
     // =========================================================
+    // ECHO TRAILS
+    // =========================================================
+
+    [Header("Echo Trails")]
+    [Tooltip("Previous positions kept per boat. 0 disables trails.")]
+    [SerializeField, Range(0, 6)] private int trailLength = 3;
+
+    [Tooltip(
+        "A new trail dot is only left once the boat has moved this " +
+        "fraction of the current range since the last one (0.06 = 6% of " +
+        "the screen radius), so dots stay visibly apart at every range. " +
+        "A stopped boat leaves no new dots and its old trail fades away."
+    )]
+    [SerializeField, Range(0.01f, 0.25f)] private float trailSpacing = 0.06f;
+
+    [Tooltip("Time constant of the trail fade, in seconds.")]
+    [SerializeField, Min(0.1f)] private float trailFadeTime = 15f;
+
+    // =========================================================
     // POWER
     // =========================================================
 
@@ -139,6 +167,22 @@ public class RadarDisplay : MonoBehaviour
         public float HitTime;
 
         public bool HasBeenSeen;
+
+        // Older sweep positions, newest first (boats only).
+        public readonly List<TrailPoint> Trail = new List<TrailPoint>();
+
+        // Where the next trail dot will be dropped, once the boat has
+        // moved far enough away from it.
+        public TrailPoint Anchor;
+
+        public bool HasAnchor;
+    }
+
+    private struct TrailPoint
+    {
+        public Vector2 Offset;
+
+        public float Time;
     }
 
     private readonly Dictionary<Transform, Echo> echoes =
@@ -472,7 +516,53 @@ public class RadarDisplay : MonoBehaviour
             echo.Offset = displayOffset;
             echo.HitTime = Time.time;
             echo.HasBeenSeen = true;
+
+            if (echo.IsBoat)
+                UpdateTrail(echo);
         }
+    }
+
+    /// <summary>
+    /// Called each time the sweep refreshes a boat. The anchor marks
+    /// where the boat was when the last dot was dropped; once the boat
+    /// has moved far enough from it (however many sweeps that takes),
+    /// the anchor becomes a trail dot and a new anchor is set at the
+    /// boat's current echo. A stopped boat never moves away from its
+    /// anchor, so it adds no dots and its old trail fades out.
+    /// </summary>
+    private void UpdateTrail(Echo echo)
+    {
+        if (trailLength <= 0)
+        {
+            echo.Trail.Clear();
+            return;
+        }
+
+        TrailPoint current = new TrailPoint
+        {
+            Offset = echo.Offset,
+            Time = echo.HitTime
+        };
+
+        if (!echo.HasAnchor)
+        {
+            echo.Anchor = current;
+            echo.HasAnchor = true;
+            return;
+        }
+
+        // Spacing in metres for the current range.
+        float minimumSpacing = trailSpacing * Mathf.Max(1f, currentRange);
+
+        if (Vector2.Distance(echo.Anchor.Offset, current.Offset) < minimumSpacing)
+            return;
+
+        echo.Trail.Insert(0, echo.Anchor);
+
+        while (echo.Trail.Count > trailLength)
+            echo.Trail.RemoveAt(echo.Trail.Count - 1);
+
+        echo.Anchor = current;
     }
 
     private void RemoveStaleEchoes()
@@ -506,6 +596,8 @@ public class RadarDisplay : MonoBehaviour
 
         float maximumAge = echoFadeTime * 6f;
 
+        // Pass 1: current echoes (boats and obstacles) come first, so
+        // trails never push a real contact out of the blip budget.
         foreach (Echo echo in echoes.Values)
         {
             if (count >= MaxBlips)
@@ -519,25 +611,71 @@ public class RadarDisplay : MonoBehaviour
             if (age > maximumAge)
                 continue;
 
-            Vector2 normalized = echo.Offset / currentRange;
-
-            // Slightly beyond the rim is still drawn (clipped by the
-            // shader) so echoes do not pop at the edge.
-            if (normalized.sqrMagnitude > 1.1f * 1.1f)
-                continue;
-
-            blipData[count++] = new Vector4(
-                normalized.x,
-                normalized.y,
+            TryAddBlip(
+                ref count,
+                echo.Offset,
                 age,
-                echo.IsBoat ? 1f : 0f
+                echo.IsBoat ? BlipBoat : BlipObstacle
             );
+        }
+
+        // Pass 2: echo trails, newest dot strongest.
+        float maximumTrailAge = trailFadeTime * 4f;
+
+        foreach (Echo echo in echoes.Values)
+        {
+            for (int i = 0; i < echo.Trail.Count; i++)
+            {
+                if (count >= MaxBlips)
+                    break;
+
+                TrailPoint point = echo.Trail[i];
+                float age = Time.time - point.Time;
+
+                if (age > maximumTrailAge)
+                    continue;
+
+                // 1 for the newest dot, stepping down for older ones
+                // (3 dots: 1, 0.75, 0.5).
+                float strength = 1f - (float)i / (trailLength + 1);
+
+                TryAddBlip(
+                    ref count,
+                    point.Offset,
+                    age,
+                    BlipTrailBase + Mathf.Clamp(strength, 0f, 0.999f)
+                );
+            }
         }
 
         for (int i = count; i < MaxBlips; i++)
             blipData[i] = Vector4.zero;
 
         return count;
+    }
+
+    private void TryAddBlip(
+        ref int count,
+        Vector2 offsetMetres,
+        float age,
+        float type)
+    {
+        if (count >= MaxBlips)
+            return;
+
+        Vector2 normalized = offsetMetres / currentRange;
+
+        // Slightly beyond the rim is still drawn (clipped by the
+        // shader) so echoes do not pop at the edge.
+        if (normalized.sqrMagnitude > 1.1f * 1.1f)
+            return;
+
+        blipData[count++] = new Vector4(
+            normalized.x,
+            normalized.y,
+            age,
+            type
+        );
     }
 
     private float GetNorthAngle(Vector3 displayRight, Vector3 displayForward)
@@ -583,6 +721,7 @@ public class RadarDisplay : MonoBehaviour
         );
         propertyBlock.SetFloat(PowerId, Mathf.SmoothStep(0f, 1f, powerLevel));
         propertyBlock.SetFloat(EchoFadeId, echoFadeTime);
+        propertyBlock.SetFloat(TrailFadeId, trailFadeTime);
         propertyBlock.SetVectorArray(BlipsId, blipData);
         propertyBlock.SetInt(BlipCountId, blipCount);
 

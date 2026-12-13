@@ -32,6 +32,10 @@ Shader "Lighthouse/RadarScreen"
         _BoatStrength ("Boat Echo Strength", Range(0, 3)) = 1.5
         _ObstacleStrength ("Obstacle Echo Strength", Range(0, 3)) = 0.55
 
+        [Header(Echo Trails)]
+        _EchoTrailStrength ("Echo Trail Strength", Range(0, 2)) = 0.8
+        _EchoTrailSize ("Echo Trail Size (x boat size)", Range(0.2, 1)) = 0.6
+
         [Header(Noise)]
         _NoiseStrength ("Noise Strength", Range(0, 0.2)) = 0.035
 
@@ -45,6 +49,7 @@ Shader "Lighthouse/RadarScreen"
         [HideInInspector] _RingSpacing ("Ring Spacing", Float) = 0.125
         [HideInInspector] _Power ("Power", Float) = 0
         [HideInInspector] _EchoFade ("Echo Fade", Float) = 1.6
+        [HideInInspector] _TrailFade ("Echo Trail Fade", Float) = 15
         [HideInInspector] _BlipCount ("Blip Count", Int) = 0
     }
 
@@ -73,7 +78,8 @@ Shader "Lighthouse/RadarScreen"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            #define MAX_BLIPS 32
+            // Must match MaxBlips in RadarDisplay.cs.
+            #define MAX_BLIPS 64
             #define RADAR_TWO_PI 6.28318530718
             // Maximum range is drawn at this fraction of the screen radius,
             // just inside the rim ring at 0.965.
@@ -93,6 +99,8 @@ Shader "Lighthouse/RadarScreen"
                 half _BoatStrength;
                 half _ObstacleStrength;
                 half _NoiseStrength;
+                half _EchoTrailStrength;
+                half _EchoTrailSize;
                 float4 _ScreenCenter;
                 float4 _ScreenRight;
                 float4 _ScreenUp;
@@ -102,6 +110,7 @@ Shader "Lighthouse/RadarScreen"
                 float _RingSpacing;
                 float _Power;
                 float _EchoFade;
+                float _TrailFade;
                 int _BlipCount;
             CBUFFER_END
 
@@ -238,14 +247,25 @@ Shader "Lighthouse/RadarScreen"
 
                     float4 blip = _Blips[i];
 
-                    float isBoat = blip.w;
+                    // w: 0 = obstacle, 1 = boat, 2..3 = echo trail dot
+                    // (the fraction is that dot's strength).
+                    float isTrail = step(1.5, blip.w);
+                    float isBoat = saturate(blip.w) * (1.0 - isTrail);
+                    float trailWeight = saturate(blip.w - 2.0);
+
                     float size = lerp(_ObstacleSize, _BoatSize, isBoat);
+                    size = lerp(size, _BoatSize * _EchoTrailSize, isTrail);
+
                     float strength = lerp(_ObstacleStrength, _BoatStrength, isBoat);
+                    strength = lerp(strength, _EchoTrailStrength * trailWeight, isTrail);
+
+                    // Current echoes fade quickly between sweeps, trail
+                    // dots fade slowly over several sweeps.
+                    float fadeTime = lerp(_EchoFade, _TrailFade, isTrail);
+                    float fade = exp(-blip.z / max(fadeTime, 0.01));
 
                     float2 delta = pc - blip.xy;
                     float falloff = exp(-dot(delta, delta) / (size * size));
-
-                    float fade = exp(-blip.z / max(_EchoFade, 0.01));
 
                     echoes += falloff * fade * strength;
                 }

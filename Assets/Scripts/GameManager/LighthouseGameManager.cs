@@ -4,6 +4,17 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
+/// <summary>
+/// Circuits protected by a fuse in the power box.
+/// </summary>
+public enum PowerCircuit
+{
+    InteriorLights = 0,
+    Radio = 1,
+    Radar = 2,
+    Foghorn = 3
+}
+
 [DisallowMultipleComponent]
 public class LighthouseGameManager : MonoBehaviour
 {
@@ -177,6 +188,15 @@ public class LighthouseGameManager : MonoBehaviour
     [SerializeField] private bool isRadarPowered;
 
     // =========================================================
+    // FUSES
+    // =========================================================
+
+    [Header("Fuse Runtime Information")]
+    [Tooltip("Indexed by PowerCircuit. Reported by the FuseBox.")]
+    [SerializeField]
+    private bool[] circuitFuseOk = { true, true, true, true };
+
+    // =========================================================
     // RADIO POWER
     // =========================================================
 
@@ -279,6 +299,10 @@ public class LighthouseGameManager : MonoBehaviour
         currentGeneratorFuelConsumptionPerMinute;
 
     public bool IsRadioOn { get; private set; }
+
+    /// <summary>Radio switch on and its fuse intact.</summary>
+    public bool IsRadioPowered =>
+        IsRadioOn && IsCircuitFuseOk(PowerCircuit.Radio);
 
     public int CurrentRadioFrequency { get; private set; } = 3;
 
@@ -386,6 +410,8 @@ public class LighthouseGameManager : MonoBehaviour
     public event Action<bool> BeaconPoweredChanged;
 
     public event Action<bool> InteriorLightsPoweredChanged;
+
+    public event Action<PowerCircuit, bool> CircuitFuseChanged;
 
     public event Action<bool> RadarChanged;
 
@@ -1434,6 +1460,12 @@ public class LighthouseGameManager : MonoBehaviour
             return;
         }
 
+        if (!IsCircuitFuseOk(PowerCircuit.Foghorn))
+        {
+            Log("Foghorn button pressed, but its fuse is blown.");
+            return;
+        }
+
         bool played = foghornController.PlayFoghorn();
 
         if (!played)
@@ -1477,7 +1509,9 @@ public class LighthouseGameManager : MonoBehaviour
     private void ApplyInteriorLightsOutputPower()
     {
         bool shouldBePowered =
-            AreInteriorLightsOn && IsGeneratorRunning;
+            AreInteriorLightsOn &&
+            IsGeneratorRunning &&
+            IsCircuitFuseOk(PowerCircuit.InteriorLights);
 
         bool powerStateChanged =
             areInteriorLightsPowered != shouldBePowered;
@@ -1547,7 +1581,10 @@ public class LighthouseGameManager : MonoBehaviour
 
     private void ApplyRadarOutputPower()
     {
-        bool shouldBePowered = IsRadarOn && IsGeneratorRunning;
+        bool shouldBePowered =
+            IsRadarOn &&
+            IsGeneratorRunning &&
+            IsCircuitFuseOk(PowerCircuit.Radar);
 
         bool powerStateChanged = isRadarPowered != shouldBePowered;
 
@@ -1582,18 +1619,86 @@ public class LighthouseGameManager : MonoBehaviour
 
         IsRadioOn = powered;
 
-        if (radioPowerIndicatorLight != null)
-            radioPowerIndicatorLight.enabled = powered;
-
-        if (powered)
-            DisplayNextRadioMessage();
-        else
-            UpdateRadioUI();
+        RefreshRadioPower();
 
         if (notify && stateChanged)
             RadioPowerChanged?.Invoke(powered);
 
-        Log($"Radio is now {(powered ? "ON" : "OFF")}.");
+        Log(
+            $"Radio switch is now {(powered ? "ON" : "OFF")}. " +
+            $"Actual power: {(IsRadioPowered ? "ON" : "OFF")}."
+        );
+    }
+
+    /// <summary>
+    /// Applies the radio's actual power (switch and fuse) to the
+    /// indicator light and the display.
+    /// </summary>
+    private void RefreshRadioPower()
+    {
+        if (radioPowerIndicatorLight != null)
+            radioPowerIndicatorLight.enabled = IsRadioPowered;
+
+        if (IsRadioPowered)
+            DisplayNextRadioMessage();
+        else
+            UpdateRadioUI();
+    }
+
+    // =========================================================
+    // FUSES
+    // =========================================================
+
+    public bool IsCircuitFuseOk(PowerCircuit circuit)
+    {
+        int index = (int)circuit;
+
+        return circuitFuseOk == null ||
+               index < 0 ||
+               index >= circuitFuseOk.Length ||
+               circuitFuseOk[index];
+    }
+
+    /// <summary>
+    /// Called by the FuseBox whenever a circuit's fuse changes
+    /// (blown, removed or replaced). Re-applies power to that circuit.
+    /// </summary>
+    public void SetCircuitFuse(PowerCircuit circuit, bool fuseOk)
+    {
+        int index = (int)circuit;
+
+        if (circuitFuseOk == null || circuitFuseOk.Length < 4)
+            circuitFuseOk = new[] { true, true, true, true };
+
+        if (circuitFuseOk[index] == fuseOk)
+            return;
+
+        circuitFuseOk[index] = fuseOk;
+
+        switch (circuit)
+        {
+            case PowerCircuit.InteriorLights:
+                ApplyInteriorLightsOutputPower();
+                break;
+
+            case PowerCircuit.Radio:
+                RefreshRadioPower();
+                break;
+
+            case PowerCircuit.Radar:
+                ApplyRadarOutputPower();
+                break;
+
+            case PowerCircuit.Foghorn:
+                // Checked when the foghorn button is pressed.
+                break;
+        }
+
+        RecalculateGeneratorFuelConsumption();
+
+        CircuitFuseChanged?.Invoke(circuit, fuseOk);
+
+        Log($"Fuse for {circuit} is now {(fuseOk ? "OK" : "BLOWN/MISSING")}.");
     }
 
     // =========================================================
@@ -1775,7 +1880,7 @@ public class LighthouseGameManager : MonoBehaviour
 
     private void DisplayNextRadioMessage()
     {
-        if (!IsRadioOn)
+        if (!IsRadioPowered)
         {
             UpdateRadioUI();
             return;
@@ -1949,7 +2054,7 @@ public class LighthouseGameManager : MonoBehaviour
 
     public void SelectRadioResponse(int optionIndex)
     {
-        if (!IsRadioOn || CurrentRadioMessage == null)
+        if (!IsRadioPowered || CurrentRadioMessage == null)
             return;
 
         if (radioResponseAlreadySubmitted)
@@ -2083,7 +2188,7 @@ public class LighthouseGameManager : MonoBehaviour
 
     public void SubmitRadioResponse()
     {
-        if (!IsRadioOn)
+        if (!IsRadioPowered)
             return;
 
         if (CurrentRadioMessage == null)
@@ -2250,13 +2355,16 @@ public class LighthouseGameManager : MonoBehaviour
         // RADIO OFF
         // -----------------------------------------------------
 
-        if (!IsRadioOn)
+        if (!IsRadioPowered)
         {
+            // Switched on but no power: the fuse is blown or missing.
+            string offText = IsRadioOn ? "NO POWER" : "TURN ON RADIO";
+
             if (radioMessageText != null)
-                radioMessageText.text = "TURN ON RADIO";
+                radioMessageText.text = offText;
 
             if (radioFrequencyText != null)
-                radioFrequencyText.text = "RADIO OFF";
+                radioFrequencyText.text = IsRadioOn ? "NO POWER" : "RADIO OFF";
 
             if (radioResponseOptionTexts != null)
             {
@@ -2265,7 +2373,7 @@ public class LighthouseGameManager : MonoBehaviour
                     if (optionText == null)
                         continue;
 
-                    optionText.text = "TURN ON RADIO";
+                    optionText.text = offText;
 
                     optionText.color = normalResponseColor;
                 }
