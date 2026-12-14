@@ -220,3 +220,48 @@ video: https://www.youtube.com/watch?v=zrrIB1fh8L4
 - updated the wrench controller to automatically unlatch from a bolt once it has been fully tightened
 
 - added three small warning indicator lights to the control panel: generator out of fuel, Fresnel lens cleaning required and mechanical fault, they were added to the control panel warning light controller that reads the corresponding GameManager states and automatically turns the warning indicators on or off when an issue appears or is resolved
+
+## Week 11 additions
+
+- video link: https://www.youtube.com/watch?v=aIyj_syoZao (note: theres audio for the tutorial pings)
+
+- added a TUTORIAL:
+  - no text. at all. you're on your own (kind of).
+  - instead of telling the player what to do, it makes the thing they should touch next glow (pulsing golden outline, plus a little floating diamond marker above the smaller objects like bolts, the dirt spots and the cleaning cloth, since the outline alone was hard to see on some of them)
+  - the outline is drawn on a copy of the object's mesh using a custom shader, so the original materials and interactions are never touched
+  - if the highlighted object is out of view (behind you, upstairs, etc.), a quiet chime plays from its position every few seconds so you can follow the sound
+  - the tutorial starts with turning on the beacon (key switch), then walks the player through the radio: power switch, tuning the frequency until the message is readable, picking a response and hitting transmit
+  - after that, every fault gets a short lesson the first time it appears: its warning light lights up first (and stays highlighted until the player actually looks at it for a couple of seconds), then the tool, then the thing that needs fixing
+    - lens cleaning: cloth, then turning the beacon off (makes cleaning easier), then the dirt spot, then turning the beacon back on and confirming over the radio again
+    - mechanical fault: wrench, then every loose bolt one by one
+    - out of fuel: jerrycan, then the generator's filler, then the pull cord
+    - blown fuse: see the power box part further down
+  - the first time a boat calls in, the radio steps come back, plus the radar, the binoculars (with a big marker floating above the waiting boat so you know which one to look at) and the compass, since the answers are "go east"/"go west"
+  - faults that show up during the intro wait their turn, and only one lesson runs at a time
+  - doing things early doesn't break it: the highlights are worked out from the current state of the game every frame, so any step the player already did gets skipped (so stuff like turning on the radar before being instructed is fine)
+  - can be turned off with a single checkbox, which is very useful when testing for the 400th time
+
+- added radar:
+  - very essential. it beeps (visually, im not doing audio quite yet).
+  - new radar console model on the desk (ai generated through a python blender script, like most of the other models)
+  - old-school green phosphor screen with a sweep line that goes around every 3 seconds and leaves an afterglow behind it
+  - boats show up as bright blips and obstacles (rocks, shipwrecks, buoys, debris) as dimmer ones
+  - blips only update when the sweep passes over them and then slowly fade, so the picture is intentionally a bit behind reality
+  - moving boats leave an echo trail of their previous positions (smaller, fading dots), so you can tell which way they're heading. boats that stopped don't leave a trail, so you can also tell they stopped
+  - the screen is aligned to the room (the top of the screen is whatever is in front of you when looking at it), with a north marker on the rim that matches the compass
+  - range knob with 5 settings (50/75/100/150/200 m), the range rings are always 25 m apart, so zooming in spreads the obstacles out and zooming out shows boats coming from far away
+  - power lever on the radar itself, it's another generator consumer (uses fuel, dies when the generator does, and comes back on its own once it's running again), with a short warm-up where the picture grows out of the center and a green power lamp
+  - the screen is drawn entirely by a shader, no extra cameras, so it's cheap enough for vr
+  - (there's also a gain knob. but it doesn't quite do anything)
+
+- remade the power box:
+  - the old one wasn't hollow, so there wasn't any space inside it for anything. now it is
+  - new model (also generated through a python blender script), with a door that can be grabbed and swung open, a fuse board inside with 4 fuse slots, brass clips, wiring and a busbar, and a spare fuse rack on the inside of the door
+  - added fuses (big industrial ones, so they're actually grabbable in vr) in two flavors: working, and blown (soot band + a red indicator pin that pops out, so you can tell at a glance)
+  - fuses snap into the slots using sockets, which only accept fuses (so no, you can't plug the wrench into the fuse box sadly)
+  - each slot protects a circuit: interior lights, radio, radar and the foghorn, and a circuit only works while its slot has a working fuse in it (pulling a good fuse out also kills the circuit)
+  - the radio screen now says "NO POWER" instead of "TURN ON RADIO" when it's switched on but its fuse is blown, so you don't keep flipping the switch for nothing
+
+- added a new blown fuse fault to the fault system: a random fuse blows (with a little electrical pop sound) and its circuit dies until the player opens the power box, pulls the blown fuse and puts a spare in its place
+  - added a fourth (blue) warning light to the control panel for it, which turns on whenever any circuit is missing a working fuse
+  - added a tutorial lesson for it too: warning light, then the power box door, then the blown fuse, then a spare from the door rack, then the empty slot

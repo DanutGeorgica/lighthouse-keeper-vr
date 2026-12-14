@@ -24206,8 +24206,8 @@ MonoBehaviour:
     isEnabled: 1
     spawnAutomatically: 1
     startsActive: 0
-    minimumInterval: 90
-    maximumInterval: 150
+    minimumInterval: 250
+    maximumInterval: 300
     affectsBeacon: 0
     spawnMode: 0
     onFaultActivated:
