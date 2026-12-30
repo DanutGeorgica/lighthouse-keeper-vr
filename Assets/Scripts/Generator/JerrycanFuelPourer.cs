@@ -36,6 +36,33 @@ public class JerrycanFuelPourer : MonoBehaviour
 
     public bool IsEmpty => remainingFuel <= 0.001f;
 
+    /// <summary>A full can holds its starting amount.</summary>
+    public float Capacity => startingFuel;
+
+    public bool IsFull => remainingFuel >= startingFuel - 0.001f;
+
+    /// <summary>0 = empty, 1 = full.</summary>
+    public float Fill01 =>
+        startingFuel > 0f ? Mathf.Clamp01(remainingFuel / startingFuel) : 0f;
+
+    /// <summary>
+    /// Adds fuel (from the fuel drum), never past a full can.
+    /// Returns the litres actually added.
+    /// </summary>
+    public float Refill(float litres)
+    {
+        if (litres <= 0f)
+            return 0f;
+
+        float added = Mathf.Min(litres, startingFuel - remainingFuel);
+
+        if (added <= 0f)
+            return 0f;
+
+        remainingFuel += added;
+        return added;
+    }
+
     public bool IsUpsideDown
     {
         get

@@ -154,6 +154,17 @@ public class TutorialManager : MonoBehaviour
 
     [SerializeField] private TutorialHighlight generatorPullCord;
 
+    [Tooltip("The fuel drum's highlight (marker over the tray). After the " +
+             "generator is running again, a low jerrycan is taken there.")]
+    [SerializeField] private TutorialHighlight fuelStationHighlight;
+
+    [Tooltip("Optional. Found on the fuel station highlight if empty.")]
+    [SerializeField] private FuelStation fuelStation;
+
+    [Tooltip("The refill step is taught if the can is below this " +
+             "fraction once the generator runs again.")]
+    [SerializeField, Range(0f, 1f)] private float canRefillLessonBelow = 0.5f;
+
     // =========================================================
     // BOAT GUIDANCE
     // =========================================================
@@ -237,7 +248,7 @@ public class TutorialManager : MonoBehaviour
         "For the out-of-fuel lesson the tank is drained so the generator " +
         "runs dry after roughly this many seconds."
     )]
-    [SerializeField, Min(1f)] private float tutorialFuelSeconds = 30f;
+    [SerializeField, Min(1f)] private float tutorialFuelSeconds = 5f;
 
     // =========================================================
     // DEBUG
@@ -286,6 +297,9 @@ public class TutorialManager : MonoBehaviour
     private readonly List<KeyValuePair<WrenchRepairPoint, TutorialHighlight>>
         boltHighlights =
             new List<KeyValuePair<WrenchRepairPoint, TutorialHighlight>>();
+
+    private JerrycanFuelPourer jerrycanPourer;
+    private bool canRefillStep;
 
     private readonly Dictionary<Fuse, TutorialHighlight> fuseHighlights =
         new Dictionary<Fuse, TutorialHighlight>();
@@ -539,6 +553,12 @@ public class TutorialManager : MonoBehaviour
             jerrycanGrab =
                 jerrycan.GetComponentInParent<XRGrabInteractable>();
         }
+
+        if (fuelStation == null && fuelStationHighlight != null)
+            fuelStation = fuelStationHighlight.GetComponentInParent<FuelStation>();
+
+        if (jerrycanGrab != null)
+            jerrycanPourer = jerrycanGrab.GetComponent<JerrycanFuelPourer>();
 
         if (wrenchController == null && wrench != null)
         {
@@ -1147,13 +1167,36 @@ public class TutorialManager : MonoBehaviour
         {
             Lesson.LensCleaning => gameManager.IsFresnelCleaningRequired,
             Lesson.Mechanical => IsMechanicalFaultActive(),
-            Lesson.OutOfFuel => !gameManager.IsGeneratorRunning,
+            Lesson.OutOfFuel =>
+                !gameManager.IsGeneratorRunning || IsCanRefillPending(),
             Lesson.BlownFuse =>
                 fuseBox != null && gameManager.IsFaultActive(fuseBox.FaultId),
             Lesson.BoatGuidance =>
                 !boatToolsIntroduced && boatsAwaitingAnswer.Count > 0,
             _ => false
         };
+    }
+
+    /// <summary>
+    /// The out-of-fuel lesson ends with refilling the jerrycan at the fuel
+    /// drum, if the can was left low. The step starts once the generator
+    /// is running again and lasts until the can is full.
+    /// </summary>
+    private bool IsCanRefillPending()
+    {
+        if (fuelStation == null || jerrycanPourer == null)
+            return false;
+
+        if (!canRefillStep &&
+            currentLesson == Lesson.OutOfFuel &&
+            gameManager.IsGeneratorRunning &&
+            jerrycanPourer.Fill01 < canRefillLessonBelow)
+        {
+            canRefillStep = true;
+            Log("Generator running again. Teaching the jerrycan refill.");
+        }
+
+        return canRefillStep && !jerrycanPourer.IsFull;
     }
 
     private bool IsMechanicalFaultActive()
@@ -1392,7 +1435,17 @@ public class TutorialManager : MonoBehaviour
         lessonWarningDone = true;
 
         if (state == GeneratorController.GeneratorState.Off)
+        {
             AddTarget(generatorPullCord);
+            return;
+        }
+
+        // Running again: take the jerrycan to the fuel drum to refill it.
+        if (canRefillStep)
+        {
+            bool canAtDrum = fuelStation != null && fuelStation.HasCan;
+            AddTarget(canAtDrum || IsHeld(jerrycanGrab) ? fuelStationHighlight : jerrycan);
+        }
     }
 
     // =========================================================
