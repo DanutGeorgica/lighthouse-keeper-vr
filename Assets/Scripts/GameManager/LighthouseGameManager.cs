@@ -93,6 +93,37 @@ public class LighthouseGameManager : MonoBehaviour
     [Header("Fault Runtime Information")]
     [SerializeField] private int activeFaultCount;
 
+    [Tooltip("While true, faults never fire on their own (the tutorial triggers them instead).")]
+    [SerializeField] private bool automaticFaultsPaused;
+
+    /// <summary>
+    /// Pauses the automatic fault timers. Faults can still be triggered
+    /// manually with TriggerFault. When unpaused, every fault gets a fresh
+    /// random timer counting from that moment.
+    /// </summary>
+    public bool AutomaticFaultsPaused
+    {
+        get => automaticFaultsPaused;
+        set
+        {
+            if (automaticFaultsPaused == value)
+                return;
+
+            automaticFaultsPaused = value;
+
+            if (!value && faultDefinitions != null)
+            {
+                foreach (LighthouseFaultDefinition definition in faultDefinitions)
+                {
+                    if (definition != null && !definition.IsActive)
+                        ScheduleNextFault(definition);
+                }
+            }
+
+            Log($"Automatic faults {(value ? "PAUSED" : "RESUMED")}.");
+        }
+    }
+
     // =========================================================
     // FRESNEL MAINTENANCE
     // =========================================================
@@ -634,6 +665,12 @@ public class LighthouseGameManager : MonoBehaviour
     {
         if (faultDefinitions == null)
             return;
+
+        if (automaticFaultsPaused)
+        {
+            UpdateFaultRuntimeInformation();
+            return;
+        }
 
         foreach (LighthouseFaultDefinition definition in faultDefinitions)
         {

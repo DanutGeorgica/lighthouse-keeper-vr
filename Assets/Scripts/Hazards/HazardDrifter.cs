@@ -135,6 +135,13 @@ public class HazardDrifter : MonoBehaviour
     {
         float deltaTime = Time.deltaTime;
 
+        // Frozen (e.g. during the tutorial): just float in place.
+        if (coordinator != null && coordinator.HazardsFrozen)
+        {
+            Float(deltaTime);
+            return;
+        }
+
         if (isDwelling)
         {
             timer -= deltaTime;

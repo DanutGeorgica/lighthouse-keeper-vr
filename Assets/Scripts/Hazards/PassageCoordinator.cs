@@ -77,6 +77,19 @@ public class PassageCoordinator : MonoBehaviour
     )]
     [SerializeField, Min(0)] private int minimumFairLanes = 2;
 
+    [Header("Runtime Control")]
+    [Tooltip(
+        "While true, every drifting hazard stays where it is (the tutorial " +
+        "uses this so the first boat has both passages clear)."
+    )]
+    [SerializeField] private bool hazardsFrozen;
+
+    public bool HazardsFrozen
+    {
+        get => hazardsFrozen;
+        set => hazardsFrozen = value;
+    }
+
     [Header("Debug")]
     [SerializeField] private bool drawGizmos = true;
 

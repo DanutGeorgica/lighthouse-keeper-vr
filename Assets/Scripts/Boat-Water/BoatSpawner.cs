@@ -46,6 +46,20 @@ public class BoatSpawner : MonoBehaviour
     [SerializeField] private bool spawnOnStart = true;
     [SerializeField, Min(1)] private int maxActiveBoats = 1;
 
+    [Header("Runtime Control")]
+    [Tooltip(
+        "While true, boats that leave or sink are not replaced yet " +
+        "(the tutorial uses this to keep one boat at a time). Pending " +
+        "respawns happen as soon as it is switched off."
+    )]
+    [SerializeField] private bool respawnsPaused;
+
+    public bool RespawnsPaused
+    {
+        get => respawnsPaused;
+        set => respawnsPaused = value;
+    }
+
     [Tooltip(
         "When no spawn point is currently allowed (e.g. every lane is " +
         "blocked by drifting hazards), try again after this many seconds."
@@ -182,7 +196,13 @@ public class BoatSpawner : MonoBehaviour
                 ? spawnPoint.SpawnTransform
                 : transform;
 
-        return SpawnBoatAt(spawnTransform, route);
+        return SpawnBoatAt(
+            spawnTransform,
+            route,
+            spawnPoint != null && spawnPoint.InitialRoute == route
+                ? spawnPoint.StartingWaypointOverride
+                : -1
+        );
     }
 
     /// <summary>
@@ -219,13 +239,17 @@ public class BoatSpawner : MonoBehaviour
 
         return SpawnBoatAt(
             spawnPoint.SpawnTransform,
-            route
+            route,
+            spawnPoint.InitialRoute == route
+                ? spawnPoint.StartingWaypointOverride
+                : -1
         );
     }
 
     private GameObject SpawnBoatAt(
         Transform spawnTransform,
-        BoatRoute route
+        BoatRoute route,
+        int startingWaypointOverride = -1
     )
     {
         if (isShuttingDown)
@@ -358,7 +382,11 @@ public class BoatSpawner : MonoBehaviour
 
         if (route != null)
         {
-            if (!movement.SetRoute(route))
+            bool assigned = startingWaypointOverride >= 0
+                ? movement.SetRoute(route.GetWaypoints(), startingWaypointOverride)
+                : movement.SetRoute(route);
+
+            if (!assigned)
             {
                 Debug.LogError(
                     $"[BoatSpawner] Could not assign the initial " +
@@ -889,6 +917,16 @@ public class BoatSpawner : MonoBehaviour
                     respawnDelay
                 );
             }
+
+            if (activeBoats.Count >= maxActiveBoats)
+            {
+                pendingRespawnCount = 0;
+                break;
+            }
+
+            // Held back (e.g. during the tutorial): wait, keep it pending.
+            while (respawnsPaused && !isShuttingDown)
+                yield return null;
 
             if (activeBoats.Count >= maxActiveBoats)
             {

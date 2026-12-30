@@ -253,12 +253,14 @@ public class MechanicalFaultController : MonoBehaviour
             if (repairPoint == null ||
                 !repairPoint.CanActivateMechanicalFault)
             {
-                Debug.LogError(
-                    "[MechanicalFaultController] Cannot activate the fault. " +
-                    "One or more bolts are occupied or unavailable.",
+                Debug.LogWarning(
+                    "[MechanicalFaultController] Cannot activate the fault " +
+                    "right now (a bolt is occupied or unavailable). " +
+                    "Cancelling it so it can be rescheduled.",
                     this
                 );
 
+                CancelGameManagerFault();
                 return;
             }
         }
@@ -286,6 +288,7 @@ public class MechanicalFaultController : MonoBehaviour
 
                 isFaultActive = false;
 
+                CancelGameManagerFault();
                 return;
             }
         }
@@ -300,6 +303,19 @@ public class MechanicalFaultController : MonoBehaviour
             $"All {totalBoltCount} bolts are now loosened.",
             this
         );
+    }
+
+    /// <summary>
+    /// The GameManager marks a fault active before asking us to activate
+    /// it. If we can't, resolve it there too, otherwise it would stay
+    /// active with nothing to repair.
+    /// </summary>
+    private void CancelGameManagerFault()
+    {
+        LighthouseGameManager gameManager = LighthouseGameManager.Instance;
+
+        if (gameManager != null && gameManager.IsFaultActive(faultId))
+            gameManager.ResolveFault(faultId);
     }
 
     // =========================================================

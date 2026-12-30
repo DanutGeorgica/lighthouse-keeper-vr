@@ -27379,6 +27379,7 @@ MonoBehaviour:
       m_PersistentCalls:
         m_Calls: []
   activeFaultCount: 0
+  automaticFaultsPaused: 0
   fresnelDirtSpawner: {fileID: 1067748237}
   isFresnelCleaningRequired: 0
   timeUntilNextFresnelMaintenance: 0
@@ -36061,8 +36062,15 @@ MonoBehaviour:
   pingVolume: 0.5
   pingInterval: 4
   offScreenAngle: 45
+  scriptFaults: 1
+  lessonGap: 20
+  boatLessonWaitLimit: 180
+  lensFaultId: FresnelCleaning
+  generator: {fileID: 2111907050}
+  tutorialFuelSeconds: 30
   enableDebugLogs: 1
   introCompleted: 0
+  scriptedFaultInfo: 
   currentLessonName: None
   currentTargetsInfo: 
 --- !u!4 &1860734554

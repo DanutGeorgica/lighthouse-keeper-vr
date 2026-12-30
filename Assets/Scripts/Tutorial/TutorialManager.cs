@@ -208,11 +208,48 @@ public class TutorialManager : MonoBehaviour
     // DEBUG
     // =========================================================
 
+    // =========================================================
+    // SCRIPTED FAULTS
+    // =========================================================
+
+    [Header("Scripted Faults")]
+    [Tooltip(
+        "While the tutorial runs, random faults are paused and the " +
+        "tutorial triggers each fault itself, one at a time, in order. " +
+        "Random faults resume once every fault lesson is done."
+    )]
+    [SerializeField] private bool scriptFaults = true;
+
+    [Tooltip("Seconds of calm between one lesson finishing and the next fault.")]
+    [SerializeField, Min(0f)] private float lessonGap = 20f;
+
+    [Tooltip(
+        "If the first boat lesson hasn't happened this long after the " +
+        "intro (e.g. the boat sank), start the fault lessons anyway."
+    )]
+    [SerializeField, Min(0f)] private float boatLessonWaitLimit = 180f;
+
+    [SerializeField] private string lensFaultId = "FresnelCleaning";
+
+    [SerializeField] private GeneratorController generator;
+
+    [Tooltip(
+        "For the out-of-fuel lesson the tank is drained so the generator " +
+        "runs dry after roughly this many seconds."
+    )]
+    [SerializeField, Min(1f)] private float tutorialFuelSeconds = 30f;
+
+    // =========================================================
+    // DEBUG
+    // =========================================================
+
     [Header("Debug")]
     [SerializeField] private bool enableDebugLogs = true;
 
     [Header("Runtime Information (Play Mode)")]
     [SerializeField] private bool introCompleted;
+
+    [SerializeField] private string scriptedFaultInfo = "";
 
     [SerializeField] private string currentLessonName = "None";
 
@@ -268,6 +305,35 @@ public class TutorialManager : MonoBehaviour
     // binoculars and compass are no longer part of the radio steps.
     private bool boatToolsIntroduced;
 
+    // Scripted fault sequence (see UpdateScriptedFaults).
+    private static readonly Lesson[] ScriptedFaultOrder =
+    {
+        Lesson.LensCleaning,
+        Lesson.Mechanical,
+        Lesson.BlownFuse,
+        Lesson.OutOfFuel
+    };
+
+    private bool faultsPausedByTutorial;
+
+    private bool scriptedSequenceStarted;
+
+    private PassageCoordinator passageCoordinator;
+
+    private bool hazardsFrozenByTutorial;
+
+    private bool respawnsPausedByTutorial;
+
+    private float scriptedTriggerTime;
+
+    private int scriptedStep;
+
+    private bool waitingForScriptedLesson;
+
+    private float scriptedGapTimer;
+
+    private float introCompletedTime = -1f;
+
     // Remembered from the start of the scene, so using a tool ahead of
     // time skips its step.
     private bool binocularsUsed;
@@ -319,6 +385,90 @@ public class TutorialManager : MonoBehaviour
         CreatePingSource();
 
         SubscribeToEvents();
+
+        if (generator == null)
+            generator = FindFirstObjectByType<GeneratorController>();
+
+        // Random faults stay quiet until the tutorial has shown each one.
+        if (tutorialEnabled && scriptFaults)
+        {
+            gameManager.AutomaticFaultsPaused = true;
+            faultsPausedByTutorial = true;
+        }
+
+        if (tutorialEnabled)
+        {
+            // The first boat gets both passages clear...
+            if (passageCoordinator == null)
+                passageCoordinator = FindFirstObjectByType<PassageCoordinator>();
+
+            if (passageCoordinator != null)
+            {
+                passageCoordinator.HazardsFrozen = true;
+                hazardsFrozenByTutorial = true;
+            }
+
+            // ...and is the only boat until the lessons are done.
+            if (boatSpawner != null)
+            {
+                boatSpawner.RespawnsPaused = true;
+                respawnsPausedByTutorial = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Releases the hazards once the first boat has been dealt with, and
+    /// further boats once the fault lessons are done.
+    /// </summary>
+    private void UpdateTutorialHolds()
+    {
+        if (!tutorialEnabled)
+        {
+            ReleaseHazards();
+            ReleaseRespawns();
+            return;
+        }
+
+        bool firstBoatDone =
+            boatToolsIntroduced ||
+            taughtLessons.Contains(Lesson.BoatGuidance) ||
+            (introCompleted && Time.time - introCompletedTime >= boatLessonWaitLimit);
+
+        if (firstBoatDone)
+        {
+            ReleaseHazards();
+
+            // Without scripted faults there are no lessons to wait for.
+            if (!scriptFaults)
+                ReleaseRespawns();
+        }
+    }
+
+    private void ReleaseHazards()
+    {
+        if (!hazardsFrozenByTutorial)
+            return;
+
+        hazardsFrozenByTutorial = false;
+
+        if (passageCoordinator != null)
+            passageCoordinator.HazardsFrozen = false;
+
+        Log("First boat done. Drifting hazards released.");
+    }
+
+    private void ReleaseRespawns()
+    {
+        if (!respawnsPausedByTutorial)
+            return;
+
+        respawnsPausedByTutorial = false;
+
+        if (boatSpawner != null)
+            boatSpawner.RespawnsPaused = false;
+
+        Log("Further boats released.");
     }
 
     private void OnDestroy()
@@ -498,7 +648,14 @@ public class TutorialManager : MonoBehaviour
             Time.timeSinceLevelLoad >= startDelay)
         {
             EvaluateTutorial();
+            UpdateScriptedFaults();
         }
+
+        // Tutorial switched off at runtime: hand faults back to the game.
+        if (!tutorialEnabled && faultsPausedByTutorial)
+            ResumeAutomaticFaults();
+
+        UpdateTutorialHolds();
 
         ApplyTargets();
 
@@ -512,6 +669,7 @@ public class TutorialManager : MonoBehaviour
         if (!introCompleted && gameManager.IsBeaconClearanceGranted)
         {
             introCompleted = true;
+            introCompletedTime = Time.time;
 
             Log("Intro completed (beacon on, clearance transmitted).");
         }
@@ -528,6 +686,196 @@ public class TutorialManager : MonoBehaviour
         }
 
         UpdateLessons();
+    }
+
+    // =========================================================
+    // SCRIPTED FAULTS
+    // =========================================================
+
+    /// <summary>
+    /// Triggers the tutorial's faults one at a time: each fault only fires
+    /// once the previous lesson (including its wrap-up) has finished and a
+    /// short calm period has passed. When every fault has been taught,
+    /// random faults resume.
+    /// </summary>
+    private void UpdateScriptedFaults()
+    {
+        if (!faultsPausedByTutorial)
+            return;
+
+        if (scriptedStep >= ScriptedFaultOrder.Length)
+        {
+            ResumeAutomaticFaults();
+            return;
+        }
+
+        Lesson lesson = ScriptedFaultOrder[scriptedStep];
+
+        // Waiting for the lesson of the fault we just triggered.
+        if (waitingForScriptedLesson)
+        {
+            if (!taughtLessons.Contains(lesson))
+            {
+                // The fault didn't take (e.g. it was cancelled because the
+                // bolts were busy): try again after a short pause.
+                float retryAfter = lesson == Lesson.OutOfFuel
+                    ? tutorialFuelSeconds * 2f
+                    : 3f;
+
+                bool lessonUnderway =
+                    currentLesson == lesson ||
+                    pendingLessons.Contains(lesson) ||
+                    IsLessonProblemActive(lesson);
+
+                if (!lessonUnderway && Time.time - scriptedTriggerTime > retryAfter)
+                {
+                    waitingForScriptedLesson = false;
+                    scriptedGapTimer = 5f;
+                    Log($"Scripted fault for {lesson} didn't take. Retrying.");
+                }
+
+                return;
+            }
+
+            waitingForScriptedLesson = false;
+            scriptedStep++;
+            scriptedGapTimer = lessonGap;
+            scriptedFaultInfo = $"{lesson} done";
+            return;
+        }
+
+        // Only start once the intro and the first boat are dealt with,
+        // and nothing else is being taught.
+        if (!introCompleted || currentLesson != null || pendingLessons.Count > 0)
+            return;
+
+        bool boatLessonDone =
+            boatToolsIntroduced ||
+            taughtLessons.Contains(Lesson.BoatGuidance) ||
+            Time.time - introCompletedTime >= boatLessonWaitLimit;
+
+        if (!boatLessonDone)
+        {
+            scriptedFaultInfo = "Waiting for the first boat";
+            return;
+        }
+
+        // First time through: the same calm period after the boat lesson.
+        if (!scriptedSequenceStarted)
+        {
+            scriptedSequenceStarted = true;
+            scriptedGapTimer = lessonGap;
+        }
+
+        if (scriptedGapTimer > 0f)
+        {
+            scriptedGapTimer -= Time.deltaTime;
+            scriptedFaultInfo = $"Next: {lesson} in {scriptedGapTimer:F0}s";
+            return;
+        }
+
+        // Already taught (e.g. it happened before the sequence got here).
+        if (taughtLessons.Contains(lesson))
+        {
+            scriptedStep++;
+            return;
+        }
+
+        if (TriggerScriptedFault(lesson))
+        {
+            waitingForScriptedLesson = true;
+            scriptedTriggerTime = Time.time;
+            scriptedFaultInfo = $"{lesson} triggered";
+            Log($"Scripted fault triggered: {lesson}.");
+        }
+    }
+
+    private bool TriggerScriptedFault(Lesson lesson)
+    {
+        switch (lesson)
+        {
+            case Lesson.LensCleaning:
+                return TriggerOrSkip(lensFaultId, lesson);
+
+            case Lesson.Mechanical:
+                return TriggerOrSkip(
+                    mechanicalFault != null ? mechanicalFault.FaultId : null,
+                    lesson
+                );
+
+            case Lesson.BlownFuse:
+                return TriggerOrSkip(
+                    fuseBox != null ? fuseBox.FaultId : null,
+                    lesson
+                );
+
+            case Lesson.OutOfFuel:
+                return DrainGeneratorForLesson();
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Triggers a fault; if it cannot be triggered (missing or disabled),
+    /// its lesson is skipped so the sequence doesn't get stuck.
+    /// </summary>
+    private bool TriggerOrSkip(string faultId, Lesson lesson)
+    {
+        if (!string.IsNullOrEmpty(faultId) &&
+            (gameManager.IsFaultActive(faultId) || gameManager.TriggerFault(faultId)))
+        {
+            return true;
+        }
+
+        Log($"Could not trigger the fault for {lesson}. Skipping its lesson.");
+        taughtLessons.Add(lesson);
+        scriptedStep++;
+        return false;
+    }
+
+    /// <summary>
+    /// Leaves just enough fuel for the generator to run dry shortly.
+    /// Only waits if the generator isn't running right now.
+    /// </summary>
+    private bool DrainGeneratorForLesson()
+    {
+        if (generator == null)
+        {
+            Log("No generator found. Skipping the out-of-fuel lesson.");
+            taughtLessons.Add(Lesson.OutOfFuel);
+            scriptedStep++;
+            return false;
+        }
+
+        if (generator.CurrentState == GeneratorController.GeneratorState.OutOfFuel)
+            return true;
+
+        if (!generator.IsRunning)
+            return false;
+
+        float perSecond = gameManager.GeneratorFuelConsumptionPerMinute / 60f;
+        float keep = Mathf.Max(0.01f, perSecond * tutorialFuelSeconds);
+
+        if (generator.CurrentFuel > keep)
+            generator.ConsumeFuel(generator.CurrentFuel - keep);
+
+        return true;
+    }
+
+    private void ResumeAutomaticFaults()
+    {
+        if (!faultsPausedByTutorial)
+            return;
+
+        faultsPausedByTutorial = false;
+        gameManager.AutomaticFaultsPaused = false;
+        scriptedFaultInfo = "All faults taught. Random faults resumed.";
+
+        ReleaseHazards();
+        ReleaseRespawns();
+
+        Log("Every fault lesson done. Random faults resumed.");
     }
 
     // =========================================================
