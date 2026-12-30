@@ -96,6 +96,18 @@ public class LighthouseGameManager : MonoBehaviour
     [Tooltip("While true, faults never fire on their own (the tutorial triggers them instead).")]
     [SerializeField] private bool automaticFaultsPaused;
 
+    [Tooltip(
+        "Scales every fault's random interval (set by the ShiftManager " +
+        "for the difficulty curve). 1 = the intervals as configured."
+    )]
+    [SerializeField, Min(0.01f)] private float faultIntervalMultiplier = 1f;
+
+    public float FaultIntervalMultiplier
+    {
+        get => faultIntervalMultiplier;
+        set => faultIntervalMultiplier = Mathf.Max(0.01f, value);
+    }
+
     /// <summary>
     /// Pauses the automatic fault timers. Faults can still be triggered
     /// manually with TriggerFault. When unpaused, every fault gets a fresh
@@ -704,7 +716,7 @@ public class LighthouseGameManager : MonoBehaviour
         float interval = UnityEngine.Random.Range(
             definition.MinimumInterval,
             definition.MaximumInterval
-        );
+        ) * Mathf.Max(0.01f, faultIntervalMultiplier);
 
         definition.NextSpawnTime = Time.time + interval;
 

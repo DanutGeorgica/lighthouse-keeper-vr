@@ -61,6 +61,18 @@ public class BoatSpawner : MonoBehaviour
     }
 
     [Tooltip(
+        "While true, no new boats spawn at all (the ShiftManager sets this " +
+        "once a shift has had all its boats). Independent of Respawns Paused."
+    )]
+    [SerializeField] private bool spawningStopped;
+
+    public bool SpawningStopped
+    {
+        get => spawningStopped;
+        set => spawningStopped = value;
+    }
+
+    [Tooltip(
         "When no spawn point is currently allowed (e.g. every lane is " +
         "blocked by drifting hazards), try again after this many seconds."
     )]
@@ -162,7 +174,17 @@ public class BoatSpawner : MonoBehaviour
 
     private void Start()
     {
-        if (spawnOnStart && SpawnBoat() == null && lastSpawnBlocked)
+        if (spawnOnStart)
+            SpawnNow();
+    }
+
+    /// <summary>
+    /// Spawns a boat right away; if no lane is allowed at the moment, the
+    /// spawn is queued and retried. Used for a shift's first boat.
+    /// </summary>
+    public void SpawnNow()
+    {
+        if (SpawnBoat() == null && lastSpawnBlocked)
             QueueRespawn(true);
     }
 
@@ -176,6 +198,12 @@ public class BoatSpawner : MonoBehaviour
     /// </summary>
     public GameObject SpawnBoat()
     {
+        if (spawningStopped)
+        {
+            lastSpawnBlocked = false;
+            return null;
+        }
+
         BoatSpawnPoint spawnPoint = GetNextSpawnPoint();
 
         // Every lane is currently unfair: try again later instead of
@@ -925,7 +953,7 @@ public class BoatSpawner : MonoBehaviour
             }
 
             // Held back (e.g. during the tutorial): wait, keep it pending.
-            while (respawnsPaused && !isShuttingDown)
+            while ((respawnsPaused || spawningStopped) && !isShuttingDown)
                 yield return null;
 
             if (activeBoats.Count >= maxActiveBoats)

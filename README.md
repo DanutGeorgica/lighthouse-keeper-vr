@@ -68,8 +68,8 @@ video: https://www.youtube.com/watch?v=zrrIB1fh8L4
   - modified door hinges constraints to break less often (had no idea velocity limits had been a thing)
   - added events for all interactables (so they're actually usable and not just for show now)
 
-- # added BOAT:
-  - # very essential. it floats.
+- added boat:
+  - very essential. it floats.
   - currently has a predetermined route
   - is able to float at the correct water position
   - is able to tilt nicely along the waves
