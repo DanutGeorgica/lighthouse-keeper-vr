@@ -139,6 +139,8 @@ public class BoatRadioTransmissionVariation
     private BoatRadioResponseOption[] responseOptions =
         new BoatRadioResponseOption[0];
 
+    public BoatRadioResponseOption[] ResponseOptions => responseOptions;
+
     public bool TryPrepare(
         out string message,
         out int frequency,
@@ -234,6 +236,29 @@ public class BoatRadioEncounter : MonoBehaviour
 
     public int VariationCount =>
         variations != null ? variations.Length : 0;
+
+    /// <summary>Every route any response of this encounter can assign.</summary>
+    public System.Collections.Generic.IEnumerable<BoatRoute> GetAssignableRoutes()
+    {
+        if (variations == null)
+            yield break;
+
+        foreach (BoatRadioTransmissionVariation variation in variations)
+        {
+            if (variation == null || variation.ResponseOptions == null)
+                continue;
+
+            foreach (BoatRadioResponseOption option in variation.ResponseOptions)
+            {
+                if (option != null &&
+                    option.Action == BoatRadioResponseAction.AssignRoute &&
+                    option.RouteToAssign != null)
+                {
+                    yield return option.RouteToAssign;
+                }
+            }
+        }
+    }
 
     // =========================================================
     // TRANSMISSION PREPARATION

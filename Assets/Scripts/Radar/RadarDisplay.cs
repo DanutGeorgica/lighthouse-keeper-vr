@@ -160,6 +160,9 @@ public class RadarDisplay : MonoBehaviour
 
         public bool IsBoat;
 
+        // Drifting hazards also leave a trail, showing which way they move.
+        public bool LeavesTrail;
+
         // Offset from the centre in the display frame, in metres
         // (x = right, y = up the screen), captured by the sweep.
         public Vector2 Offset;
@@ -507,7 +510,12 @@ public class RadarDisplay : MonoBehaviour
 
         if (!echoes.TryGetValue(source, out Echo echo))
         {
-            echo = new Echo { Source = source, IsBoat = isBoat };
+            echo = new Echo
+            {
+                Source = source,
+                IsBoat = isBoat,
+                LeavesTrail = isBoat || source.GetComponent<HazardDrifter>() != null
+            };
             echoes.Add(source, echo);
         }
 
@@ -517,7 +525,7 @@ public class RadarDisplay : MonoBehaviour
             echo.HitTime = Time.time;
             echo.HasBeenSeen = true;
 
-            if (echo.IsBoat)
+            if (echo.LeavesTrail)
                 UpdateTrail(echo);
         }
     }

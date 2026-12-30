@@ -19,13 +19,38 @@ public class BoatSpawner : MonoBehaviour
     [Tooltip("Used when a spawn point does not have its own initial route.")]
     [SerializeField] private BoatRoute initialRoute;
 
+    public enum SpawnSelection
+    {
+        Sequential,
+        RandomNoRepeat
+    }
+
     [Header("Spawn Points")]
     [Tooltip("Each spawn point can define its own initial route.")]
     [SerializeField] private BoatSpawnPoint[] spawnPoints;
 
+    [Tooltip(
+        "Optional. Always used for the very first boat (the tutorial boat). " +
+        "Later boats are chosen by Spawn Selection."
+    )]
+    [SerializeField] private BoatSpawnPoint firstSpawnPoint;
+
+    [Tooltip(
+        "Sequential cycles through the list in order. RandomNoRepeat picks " +
+        "a random spawn point, never the same one twice in a row."
+    )]
+    [SerializeField]
+    private SpawnSelection spawnSelection = SpawnSelection.RandomNoRepeat;
+
     [Header("Spawning")]
     [SerializeField] private bool spawnOnStart = true;
     [SerializeField, Min(1)] private int maxActiveBoats = 1;
+
+    [Tooltip(
+        "When no spawn point is currently allowed (e.g. every lane is " +
+        "blocked by drifting hazards), try again after this many seconds."
+    )]
+    [SerializeField, Min(0.5f)] private float blockedSpawnRetryInterval = 2f;
 
     [Header("Despawn Point")]
     [SerializeField] private bool respawnAfterSuccessfulExit = true;
@@ -71,6 +96,21 @@ public class BoatSpawner : MonoBehaviour
     private int nextSpawnPointIndex;
     private int spawnSequence;
 
+    private bool firstSpawnUsed;
+    private BoatSpawnPoint lastSpawnPoint;
+
+    // True when the last selection found no allowed spawn point.
+    private bool lastSpawnBlocked;
+
+    /// <summary>
+    /// Optional rule deciding whether a spawn point may be used right now
+    /// (set by the PassageCoordinator). Null means every point is allowed.
+    /// </summary>
+    public Func<BoatSpawnPoint, bool> SpawnPointFilter { get; set; }
+
+    public IReadOnlyList<BoatSpawnPoint> SpawnPoints =>
+        spawnPoints ?? Array.Empty<BoatSpawnPoint>();
+
     private int pendingRespawnCount;
     private Coroutine respawnCoroutine;
 
@@ -108,8 +148,8 @@ public class BoatSpawner : MonoBehaviour
 
     private void Start()
     {
-        if (spawnOnStart)
-            SpawnBoat();
+        if (spawnOnStart && SpawnBoat() == null && lastSpawnBlocked)
+            QueueRespawn(true);
     }
 
     // =========================================================
@@ -123,6 +163,14 @@ public class BoatSpawner : MonoBehaviour
     public GameObject SpawnBoat()
     {
         BoatSpawnPoint spawnPoint = GetNextSpawnPoint();
+
+        // Every lane is currently unfair: try again later instead of
+        // falling back to the spawner's own position.
+        if (spawnPoint == null && lastSpawnBlocked)
+        {
+            Log("No spawn point is allowed right now. Waiting.");
+            return null;
+        }
 
         BoatRoute route =
             spawnPoint != null && spawnPoint.InitialRoute != null
@@ -400,8 +448,70 @@ public class BoatSpawner : MonoBehaviour
 
     private BoatSpawnPoint GetNextSpawnPoint()
     {
+        BoatSpawnPoint selected = SelectSpawnPoint();
+
+        if (selected != null)
+            lastSpawnPoint = selected;
+
+        return selected;
+    }
+
+    private bool IsSpawnAllowed(BoatSpawnPoint spawnPoint)
+    {
+        return spawnPoint != null &&
+               (SpawnPointFilter == null || SpawnPointFilter(spawnPoint));
+    }
+
+    private BoatSpawnPoint SelectSpawnPoint()
+    {
+        lastSpawnBlocked = false;
+
+        // The very first boat always uses the tutorial spawn point.
+        // If its lane is not fair yet, wait for it rather than using
+        // another spawn point.
+        if (!firstSpawnUsed && firstSpawnPoint != null)
+        {
+            if (!IsSpawnAllowed(firstSpawnPoint))
+            {
+                lastSpawnBlocked = true;
+                return null;
+            }
+
+            firstSpawnUsed = true;
+            return firstSpawnPoint;
+        }
+
+        firstSpawnUsed = true;
+
         if (spawnPoints == null || spawnPoints.Length == 0)
             return null;
+
+        if (spawnSelection == SpawnSelection.RandomNoRepeat)
+        {
+            List<BoatSpawnPoint> candidates = new List<BoatSpawnPoint>();
+
+            foreach (BoatSpawnPoint candidate in spawnPoints)
+            {
+                if (IsSpawnAllowed(candidate) && !candidates.Contains(candidate))
+                    candidates.Add(candidate);
+            }
+
+            if (candidates.Count == 0)
+            {
+                lastSpawnBlocked = true;
+                return null;
+            }
+
+            if (candidates.Count > 1)
+                candidates.Remove(lastSpawnPoint);
+
+            if (candidates.Count > 0)
+            {
+                return candidates[
+                    UnityEngine.Random.Range(0, candidates.Count)
+                ];
+            }
+        }
 
         for (int i = 0; i < spawnPoints.Length; i++)
         {
@@ -413,11 +523,22 @@ public class BoatSpawner : MonoBehaviour
             if (candidate == null)
                 continue;
 
+            if (!IsSpawnAllowed(candidate))
+            {
+                lastSpawnBlocked = true;
+                continue;
+            }
+
+            lastSpawnBlocked = false;
+
             nextSpawnPointIndex =
                 (index + 1) % spawnPoints.Length;
 
             return candidate;
         }
+
+        if (lastSpawnBlocked)
+            return null;
 
         LogWarning(
             "All spawn point references are empty. " +
@@ -775,10 +896,22 @@ public class BoatSpawner : MonoBehaviour
                 break;
             }
 
-            pendingRespawnCount--;
-
             // SpawnBoat() selects the next spawn point and its route.
             GameObject newBoat = SpawnBoat();
+
+            // No lane is fair right now: keep the respawn pending and
+            // try again shortly.
+            while (newBoat == null && lastSpawnBlocked && !isShuttingDown)
+            {
+                yield return new WaitForSeconds(blockedSpawnRetryInterval);
+
+                if (activeBoats.Count >= maxActiveBoats)
+                    break;
+
+                newBoat = SpawnBoat();
+            }
+
+            pendingRespawnCount--;
 
             if (newBoat == null)
             {
