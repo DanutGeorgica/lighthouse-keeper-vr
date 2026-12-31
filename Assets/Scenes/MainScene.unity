@@ -10746,6 +10746,9 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 932722920}
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1538061153}
     - targetCorrespondingSourceObject: {fileID: 1767192433, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1845815803}
@@ -19777,6 +19780,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 024b0932c9ffeae4f9a9193ec93ccd25, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MechanicalFaultController
+  enableDebugLogs: 1
   faultId: MechanicalFault
   repairPoints:
   - {fileID: 9140481160295076053}
@@ -38150,7 +38154,6 @@ MonoBehaviour:
   selectedResponseColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   boatSpawner: {fileID: 422684647}
   enableDebugLogs: 1
-  queueMockRadioMessagesOnStart: 0
 --- !u!1 &1343512682 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 39615f48366ed774f8047a973c2f0926, type: 3}
@@ -41125,6 +41128,26 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1845815806}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1538061146 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1717954561962503725, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 615408032}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1538061153
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1538061146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ad46fd5ddb4f52d47bf309e99c7bc79f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::QuestPerformance
+  foveationLevel: 0.75
+  allowEyeTrackedFoveation: 1
+  enableDebugLogs: 1
 --- !u!1 &1547728566
 GameObject:
   m_ObjectHideFlags: 0
