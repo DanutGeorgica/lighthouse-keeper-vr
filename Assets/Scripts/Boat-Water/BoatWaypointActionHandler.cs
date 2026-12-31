@@ -5,6 +5,9 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class BoatWaypointActionHandler : MonoBehaviour
 {
+    [Header("Debug")]
+    [SerializeField] private bool enableDebugLogs = true;
+
     // =========================================================
     // REFERENCES
     // =========================================================
@@ -199,11 +202,12 @@ public class BoatWaypointActionHandler : MonoBehaviour
             true
         );
 
-        Debug.Log(
-            $"[BoatWaypointActionHandler] " +
-            $"Boat is waiting at '{waypoint.name}'.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[BoatWaypointActionHandler] " +
+                $"Boat is waiting at '{waypoint.name}'.",
+                this
+            );
 
         WaitingForInstruction?.Invoke(waypoint);
     }
@@ -231,12 +235,13 @@ public class BoatWaypointActionHandler : MonoBehaviour
             return;
         }
 
-        Debug.Log(
-            $"[BoatWaypointActionHandler] " +
-            $"Transition requested at '{waypoint.name}'. " +
-            $"Next route: '{nextRoute.name}'.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[BoatWaypointActionHandler] " +
+                $"Transition requested at '{waypoint.name}'. " +
+                $"Next route: '{nextRoute.name}'.",
+                this
+            );
 
         if (!AssignRoute(nextRoute))
         {
@@ -250,11 +255,12 @@ public class BoatWaypointActionHandler : MonoBehaviour
             return;
         }
 
-        Debug.Log(
-            $"[BoatWaypointActionHandler] " +
-            $"Successfully transitioned to '{nextRoute.name}'.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[BoatWaypointActionHandler] " +
+                $"Successfully transitioned to '{nextRoute.name}'.",
+                this
+            );
 
         RouteTransitioned?.Invoke(
             waypoint,
@@ -301,11 +307,12 @@ public class BoatWaypointActionHandler : MonoBehaviour
             true
         );
 
-        Debug.Log(
-            $"[BoatWaypointActionHandler] " +
-            $"Despawn requested at '{waypoint.name}'.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[BoatWaypointActionHandler] " +
+                $"Despawn requested at '{waypoint.name}'.",
+                this
+            );
 
         DespawnRequested?.Invoke(waypoint);
     }

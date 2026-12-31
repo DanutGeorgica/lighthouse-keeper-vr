@@ -9,7 +9,7 @@ public class SwitchEvents : MonoBehaviour
     public class SwitchStateEvent : UnityEvent<bool> { }
 
     [Header("Hinge Joint")]
-    [SerializeField] private HingeJoint hingeJoint;
+    [SerializeField] private new HingeJoint hingeJoint;
 
     [Header("Switch Positions")]
     [Tooltip("Hinge angle when the switch is ON.")]

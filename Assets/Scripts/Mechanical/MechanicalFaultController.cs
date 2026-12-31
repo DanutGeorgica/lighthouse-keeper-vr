@@ -6,6 +6,9 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class MechanicalFaultController : MonoBehaviour
 {
+    [Header("Debug")]
+    [SerializeField] private bool enableDebugLogs = true;
+
     // =========================================================
     // FAULT SETTINGS
     // =========================================================
@@ -200,11 +203,12 @@ public class MechanicalFaultController : MonoBehaviour
             );
         }
 
-        Debug.Log(
-            $"[MechanicalFaultController] Initialized '{faultId}' " +
-            $"with {totalBoltCount} repair points.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[MechanicalFaultController] Initialized '{faultId}' " +
+                $"with {totalBoltCount} repair points.",
+                this
+            );
 
         return true;
     }
@@ -298,11 +302,12 @@ public class MechanicalFaultController : MonoBehaviour
             totalBoltCount
         );
 
-        Debug.Log(
-            $"[MechanicalFaultController] Mechanical fault activated. " +
-            $"All {totalBoltCount} bolts are now loosened.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[MechanicalFaultController] Mechanical fault activated. " +
+                $"All {totalBoltCount} bolts are now loosened.",
+                this
+            );
     }
 
     /// <summary>
@@ -336,12 +341,13 @@ public class MechanicalFaultController : MonoBehaviour
 
         lastRepairedBolt = repairedPoint.name;
 
-        Debug.Log(
-            $"[MechanicalFaultController] Bolt repaired: " +
-            $"{repairedPoint.name}. " +
-            $"Progress: {completedBoltCount}/{totalBoltCount}.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[MechanicalFaultController] Bolt repaired: " +
+                $"{repairedPoint.name}. " +
+                $"Progress: {completedBoltCount}/{totalBoltCount}.",
+                this
+            );
 
         BoltRepaired?.Invoke(repairedPoint);
 
@@ -369,11 +375,12 @@ public class MechanicalFaultController : MonoBehaviour
 
         isRepairCompleted = true;
 
-        Debug.Log(
-            $"[MechanicalFaultController] All {totalBoltCount} bolts " +
-            $"have been repaired. Mechanical fault resolved.",
-            this
-        );
+        if (enableDebugLogs)
+            Debug.Log(
+                $"[MechanicalFaultController] All {totalBoltCount} bolts " +
+                $"have been repaired. Mechanical fault resolved.",
+                this
+            );
 
         FaultRepairCompleted?.Invoke();
 

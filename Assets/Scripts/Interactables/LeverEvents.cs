@@ -9,7 +9,7 @@ public class LeverEvents : MonoBehaviour
     public class LeverStateEvent : UnityEvent<bool> { }
 
     [Header("Hinge Joint")]
-    [SerializeField] private HingeJoint hingeJoint;
+    [SerializeField] private new HingeJoint hingeJoint;
 
     [Header("ON/OFF Detection")]
     [Tooltip("Enable this if the lever moves towards positive angles when raised.")]

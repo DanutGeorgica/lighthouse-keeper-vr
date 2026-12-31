@@ -64,8 +64,6 @@ public class LighthouseGameManager : MonoBehaviour
 
     [SerializeField] private bool isBeaconClearanceRequestOutstanding;
 
-    private bool beaconNavigationInitialized;
-
     public bool IsBeaconClearanceGranted =>
         isBeaconClearanceGranted;
 
@@ -295,8 +293,6 @@ public class LighthouseGameManager : MonoBehaviour
 
     [Header("Debug")]
     [SerializeField] private bool enableDebugLogs = true;
-
-    [SerializeField] private bool queueMockRadioMessagesOnStart = true;
 
     // =========================================================
     // GAMEPLAY STATES
@@ -575,11 +571,6 @@ public class LighthouseGameManager : MonoBehaviour
         startupInitializationCompleted = true;
 
         InitializeBeaconNavigationState();
-
-        if (queueMockRadioMessagesOnStart)
-        {
-            QueueMockRadioMessages();
-        }
     }
 
     private void Update()
@@ -1335,8 +1326,6 @@ public class LighthouseGameManager : MonoBehaviour
 
     private void InitializeBeaconNavigationState()
     {
-        beaconNavigationInitialized = true;
-
         // At game start, an already operational beacon does not
         // require the player to send a separate clearance.
         isBeaconClearanceGranted = isBeaconPowered;
@@ -2481,48 +2470,6 @@ public class LighthouseGameManager : MonoBehaviour
                     ? selectedResponseColor
                     : normalResponseColor;
         }
-    }
-
-    // =========================================================
-    // MOCK RADIO MESSAGES
-    // =========================================================
-
-    private void QueueMockRadioMessages()
-    {
-        ReceiveRadioMessage(
-            "This is fishing vessel 04. We are approaching the western channel. Visibility is deteriorating. Requesting navigation instructions.",
-            5,
-            new string[]
-            {
-                "Proceed through the western channel.",
-                "Change course to the eastern channel.",
-                "Remain outside the channel until visibility improves."
-            }
-        );
-
-        ReceiveRadioMessage(
-            "Lighthouse keeper, this is cargo vessel 12. We have spotted unusual debris near the southern reef. Is the passage safe?",
-            1,
-            new string[]
-            {
-                "Continue at reduced speed.",
-                "Turn around and use the northern route.",
-                "Proceed carefully. The southern passage is clear."
-            }
-        );
-
-        ReceiveRadioMessage(
-            "This is coastal patrol. We are requesting confirmation that the lighthouse beacon is operational.",
-            3,
-            new string[]
-            {
-                "Beacon is operational.",
-                "Beacon is currently malfunctioning.",
-                "Unable to confirm beacon status."
-            }
-        );
-
-        Log("Three mock radio transmissions queued.");
     }
 
     // =========================================================
