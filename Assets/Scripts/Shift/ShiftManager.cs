@@ -39,6 +39,10 @@ public class ShiftManager : MonoBehaviour
     [Tooltip("Chalkboard showing progress during the shift and the report after it.")]
     [SerializeField] private ShiftBoard board;
 
+    [Tooltip("Optional. Fog banks get more likely as the shift goes on; " +
+             "each new shift starts clear.")]
+    [SerializeField] private WeatherSystem weather;
+
     // =========================================================
     // SHIFT RULES
     // =========================================================
@@ -344,6 +348,9 @@ public class ShiftManager : MonoBehaviour
             endIntervalMultiplier,
             progress
         );
+
+        if (weather != null)
+            weather.Intensity = progress;
     }
 
     private void CheckShiftEnd()
@@ -409,6 +416,9 @@ public class ShiftManager : MonoBehaviour
         ResetBoatResults();
 
         ApplyDifficulty();
+
+        if (weather != null)
+            weather.ResetToClear();
 
         // Faults come back with fresh timers.
         if (faultsPausedByShift)

@@ -184,17 +184,31 @@ public class BoatSinkingController : MonoBehaviour
 
     private void BeginSinking(Collider obstacle)
     {
+        BeginSinking(obstacle != null ? obstacle.name : "unknown");
+    }
+
+    /// <summary>
+    /// Sinks the boat without a collision, e.g. a boat lost in a fog bank
+    /// that ran aground. Same sequence as hitting debris.
+    /// </summary>
+    public void SinkNow(string reason)
+    {
+        BeginSinking(string.IsNullOrEmpty(reason) ? "unknown" : reason);
+    }
+
+    private void BeginSinking(string cause)
+    {
         if (isSinking || hasSunk)
             return;
 
         isSinking = true;
 
-        lastObstacleHit = obstacle.name;
+        lastObstacleHit = cause;
 
         if (enableDebugLogs)
         {
             Debug.LogWarning(
-                $"[BoatSinkingController] Boat hit {obstacle.name}! " +
+                $"[BoatSinkingController] Boat hit {cause}! " +
                 "Beginning sinking sequence.",
                 this
             );

@@ -61,6 +61,29 @@ public class ControlPanelWarningLights : MonoBehaviour
         new WarningIndicator();
 
     // =========================================================
+    // FOG WARNING
+    // =========================================================
+
+    [Header("Fog Warning")]
+    [Tooltip("Lit while a fog bank is in. Blinks while a boat is lost " +
+             "in it, waiting for the foghorn.")]
+    [SerializeField]
+    private WarningIndicator fogIndicator =
+        new WarningIndicator();
+
+    [Tooltip("Optional. Found in the scene if empty.")]
+    [SerializeField]
+    private WeatherSystem weatherSystem;
+
+    [Tooltip("Optional. Found in the scene if empty.")]
+    [SerializeField]
+    private FogNavigation fogNavigation;
+
+    [Tooltip("Seconds for one on/off cycle of the lost-boat blink.")]
+    [SerializeField, Min(0.1f)]
+    private float fogBlinkPeriod = 0.6f;
+
+    // =========================================================
     // RUNTIME INFORMATION
     // =========================================================
 
@@ -70,6 +93,7 @@ public class ControlPanelWarningLights : MonoBehaviour
     private bool lastFresnelState;
     private bool lastMechanicalState;
     private bool lastFuseState;
+    private bool lastFogState;
 
     // =========================================================
     // WARNING INDICATOR
@@ -120,6 +144,15 @@ public class ControlPanelWarningLights : MonoBehaviour
     private void OnEnable()
     {
         hasAppliedInitialState = false;
+    }
+
+    private void Start()
+    {
+        if (weatherSystem == null)
+            weatherSystem = FindFirstObjectByType<WeatherSystem>();
+
+        if (fogNavigation == null)
+            fogNavigation = FindFirstObjectByType<FogNavigation>();
     }
 
     // =========================================================
@@ -177,6 +210,20 @@ public class ControlPanelWarningLights : MonoBehaviour
             }
         }
 
+        // Fog: steady during a fog bank, blinking while a boat is lost
+        // in it (the foghorn is needed).
+        bool fogBank =
+            weatherSystem != null && weatherSystem.IsFogBankActive;
+
+        bool boatLost =
+            fogNavigation != null && fogNavigation.AnyBoatLost;
+
+        bool fogBlinkOn =
+            Mathf.Repeat(Time.time, fogBlinkPeriod) <
+            fogBlinkPeriod * 0.5f;
+
+        bool fogLit = boatLost ? fogBlinkOn : fogBank;
+
         // Update only when a state changes.
         if (!hasAppliedInitialState ||
             generatorEmpty != lastGeneratorState)
@@ -204,6 +251,13 @@ public class ControlPanelWarningLights : MonoBehaviour
         {
             fuseIndicator.SetLit(fuseProblem);
             lastFuseState = fuseProblem;
+        }
+
+        if (!hasAppliedInitialState ||
+            fogLit != lastFogState)
+        {
+            fogIndicator.SetLit(fogLit);
+            lastFogState = fogLit;
         }
 
         hasAppliedInitialState = true;

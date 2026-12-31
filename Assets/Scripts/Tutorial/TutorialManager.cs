@@ -40,7 +40,8 @@ public class TutorialManager : MonoBehaviour
         OutOfFuel,
         BoatGuidance,
         BlownFuse,
-        GeneratorStall
+        GeneratorStall,
+        FogBank
     }
 
     // =========================================================
@@ -173,6 +174,22 @@ public class TutorialManager : MonoBehaviour
     // =========================================================
     // BOAT GUIDANCE
     // =========================================================
+
+    [Header("Weather")]
+    [Tooltip("Optional. Found in the scene if empty. Kept clear until " +
+             "the fault lessons are done.")]
+    [SerializeField] private WeatherSystem weatherSystem;
+
+    [Tooltip("Optional. Found in the scene if empty. The last lesson " +
+             "brings in a fog bank while a boat approaches; the foghorn " +
+             "gets it moving again.")]
+    [SerializeField] private FogNavigation fogNavigation;
+
+    [Tooltip("The fog lamp on the control panel.")]
+    [SerializeField] private TutorialHighlight fogWarningLight;
+
+    [Tooltip("The foghorn button on the control panel.")]
+    [SerializeField] private TutorialHighlight foghornButton;
 
     [Header("Boat Guidance")]
     [SerializeField] private BoatSpawner boatSpawner;
@@ -331,7 +348,8 @@ public class TutorialManager : MonoBehaviour
         Lesson.Mechanical,
         Lesson.BlownFuse,
         Lesson.OutOfFuel,
-        Lesson.GeneratorStall
+        Lesson.GeneratorStall,
+        Lesson.FogBank
     };
 
     private bool faultsPausedByTutorial;
@@ -343,6 +361,10 @@ public class TutorialManager : MonoBehaviour
     private bool hazardsFrozenByTutorial;
 
     private bool respawnsPausedByTutorial;
+
+    private bool weatherPausedByTutorial;
+
+    private float fogBoatRequestTime = -999f;
 
     private float scriptedTriggerTime;
 
@@ -434,6 +456,16 @@ public class TutorialManager : MonoBehaviour
                 boatSpawner.RespawnsPaused = true;
                 respawnsPausedByTutorial = true;
             }
+
+            // Clear weather until then too.
+            if (weatherSystem == null)
+                weatherSystem = FindFirstObjectByType<WeatherSystem>();
+
+            if (weatherSystem != null)
+            {
+                weatherSystem.WeatherPaused = true;
+                weatherPausedByTutorial = true;
+            }
         }
     }
 
@@ -478,8 +510,24 @@ public class TutorialManager : MonoBehaviour
         Log("First boat done. Drifting hazards released.");
     }
 
+    private void ReleaseWeather()
+    {
+        if (!weatherPausedByTutorial)
+            return;
+
+        weatherPausedByTutorial = false;
+
+        if (weatherSystem != null)
+            weatherSystem.WeatherPaused = false;
+
+        Log("Weather released.");
+    }
+
     private void ReleaseRespawns()
     {
+        // The weather is held for exactly as long as the extra boats.
+        ReleaseWeather();
+
         if (!respawnsPausedByTutorial)
             return;
 
@@ -562,6 +610,9 @@ public class TutorialManager : MonoBehaviour
 
         if (generatorStall == null)
             generatorStall = FindFirstObjectByType<GeneratorStall>();
+
+        if (fogNavigation == null)
+            fogNavigation = FindFirstObjectByType<FogNavigation>();
 
         if (fuelStation == null && fuelStationHighlight != null)
             fuelStation = fuelStationHighlight.GetComponentInParent<FuelStation>();
@@ -754,7 +805,8 @@ public class TutorialManager : MonoBehaviour
                 bool lessonUnderway =
                     currentLesson == lesson ||
                     pendingLessons.Contains(lesson) ||
-                    IsLessonProblemActive(lesson);
+                    IsLessonProblemActive(lesson) ||
+                    (lesson == Lesson.FogBank && IsFogLessonSetUp());
 
                 if (!lessonUnderway && Time.time - scriptedTriggerTime > retryAfter)
                 {
@@ -846,6 +898,9 @@ public class TutorialManager : MonoBehaviour
                     generatorStall != null ? generatorStall.FaultId : null,
                     lesson
                 );
+
+            case Lesson.FogBank:
+                return BringInFogForLesson();
         }
 
         return false;
@@ -898,6 +953,76 @@ public class TutorialManager : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// The fog bank is coming in while a boat is still on its way.
+    /// </summary>
+    private bool IsFogLessonSetUp()
+    {
+        return weatherSystem != null &&
+               fogNavigation != null &&
+               weatherSystem.CurrentState == WeatherSystem.WeatherState.FogBank &&
+               fogNavigation.HasApproachingBoat;
+    }
+
+    /// <summary>
+    /// The foghorn lesson needs a boat still approaching. Brings one in if
+    /// there is none (the tutorial holds respawns), then fades in a fog
+    /// bank so it loses its way. The boat can't run aground meanwhile.
+    /// </summary>
+    private bool BringInFogForLesson()
+    {
+        if (weatherSystem == null || fogNavigation == null)
+        {
+            Log("No weather or fog navigation found. Skipping the foghorn lesson.");
+            taughtLessons.Add(Lesson.FogBank);
+            scriptedStep++;
+            return false;
+        }
+
+        if (IsFogLessonSetUp())
+            return true;
+
+        if (!fogNavigation.HasApproachingBoat)
+        {
+            if (boatSpawner == null)
+            {
+                Log("No boat spawner found. Skipping the foghorn lesson.");
+                taughtLessons.Add(Lesson.FogBank);
+                scriptedStep++;
+                return false;
+            }
+
+            // Wait for any boat still around to leave, then call one in.
+            if (boatSpawner.ActiveBoatCount == 0 &&
+                Time.time - fogBoatRequestTime > 20f)
+            {
+                fogBoatRequestTime = Time.time;
+                boatSpawner.SpawnNow();
+                Log("Foghorn lesson: bringing in a boat.");
+            }
+
+            scriptedFaultInfo = "FogBank: waiting for an approaching boat";
+            return false;
+        }
+
+        fogNavigation.GroundingPaused = true;
+        weatherSystem.SetState(WeatherSystem.WeatherState.FogBank);
+        return true;
+    }
+
+    /// <summary>Lifts the tutorial's fog bank and lets boats run aground again.</summary>
+    private void EndTutorialFog()
+    {
+        if (fogNavigation != null)
+            fogNavigation.GroundingPaused = false;
+
+        if (weatherSystem != null &&
+            weatherSystem.CurrentState == WeatherSystem.WeatherState.FogBank)
+        {
+            weatherSystem.SetState(WeatherSystem.WeatherState.Clear);
+        }
+    }
+
     private void ResumeAutomaticFaults()
     {
         if (!faultsPausedByTutorial)
@@ -905,6 +1030,9 @@ public class TutorialManager : MonoBehaviour
 
         faultsPausedByTutorial = false;
         gameManager.AutomaticFaultsPaused = false;
+
+        if (fogNavigation != null)
+            fogNavigation.GroundingPaused = false;
         scriptedFaultInfo = "All faults taught. Random faults resumed.";
 
         ReleaseHazards();
@@ -1146,6 +1274,7 @@ public class TutorialManager : MonoBehaviour
         TryQueueLesson(Lesson.BoatGuidance);
         TryQueueLesson(Lesson.BlownFuse);
         TryQueueLesson(Lesson.GeneratorStall);
+        TryQueueLesson(Lesson.FogBank);
     }
 
     private void TryQueueLesson(Lesson lesson)
@@ -1167,6 +1296,7 @@ public class TutorialManager : MonoBehaviour
             Lesson.BoatGuidance => IsLessonProblemActive(lesson),
             Lesson.BlownFuse => IsLessonProblemActive(lesson),
             Lesson.GeneratorStall => IsLessonProblemActive(lesson),
+            Lesson.FogBank => IsLessonProblemActive(lesson),
             _ => false
         };
 
@@ -1193,6 +1323,8 @@ public class TutorialManager : MonoBehaviour
             Lesson.GeneratorStall =>
                 generatorStall != null &&
                 gameManager.IsFaultActive(generatorStall.FaultId),
+            Lesson.FogBank =>
+                fogNavigation != null && fogNavigation.AnyBoatLost,
             _ => false
         };
     }
@@ -1267,6 +1399,10 @@ public class TutorialManager : MonoBehaviour
                 UpdateStallLesson();
                 break;
 
+            case Lesson.FogBank:
+                UpdateFogLesson();
+                break;
+
             case Lesson.BoatGuidance:
                 UpdateBoatLesson();
                 break;
@@ -1310,6 +1446,10 @@ public class TutorialManager : MonoBehaviour
             return;
 
         taughtLessons.Add(currentLesson.Value);
+
+        // The boat is on its way again: the tutorial's fog lifts.
+        if (currentLesson.Value == Lesson.FogBank)
+            EndTutorialFog();
 
         Log($"Lesson finished: {currentLesson.Value}.");
 
@@ -1482,6 +1622,18 @@ public class TutorialManager : MonoBehaviour
             return;
 
         AddTarget(generatorPullCord);
+    }
+
+    /// <summary>
+    /// A boat is lost in a fog bank: the fog lamp, then the foghorn
+    /// button. One blast gets it moving again.
+    /// </summary>
+    private void UpdateFogLesson()
+    {
+        if (ShowWarningLight(fogWarningLight, false))
+            return;
+
+        AddTarget(foghornButton);
     }
 
     // =========================================================
