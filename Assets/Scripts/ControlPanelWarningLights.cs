@@ -20,6 +20,15 @@ public class ControlPanelWarningLights : MonoBehaviour
     [SerializeField, Min(0f)]
     private float generatorEmptyThreshold = 0.01f;
 
+    [Tooltip("While this fault (the engine stall) is active the generator " +
+             "lamp blinks. An empty tank keeps it lit steadily.")]
+    [SerializeField]
+    private string generatorStallFaultId = "GeneratorMalfunction";
+
+    [Tooltip("Seconds for one on/off cycle of the stall blink.")]
+    [SerializeField, Min(0.1f)]
+    private float generatorBlinkPeriod = 0.8f;
+
     // =========================================================
     // FRESNEL WARNING
     // =========================================================
@@ -131,10 +140,21 @@ public class ControlPanelWarningLights : MonoBehaviour
     private void UpdateWarningStates(
         LighthouseGameManager gameManager)
     {
-        // Generator: only warn when fuel is actually depleted.
-        bool generatorEmpty =
+        // Generator: steady when the tank is empty, blinking while the
+        // engine has stalled (needs a few cord pulls). Empty wins.
+        bool generatorOutOfFuel =
             gameManager.GeneratorFuelCapacity > 0f &&
             gameManager.CurrentGeneratorFuel <= generatorEmptyThreshold;
+
+        bool generatorStalled =
+            gameManager.IsFaultActive(generatorStallFaultId);
+
+        bool blinkOn =
+            Mathf.Repeat(Time.time, generatorBlinkPeriod) <
+            generatorBlinkPeriod * 0.5f;
+
+        bool generatorEmpty =
+            generatorOutOfFuel || (generatorStalled && blinkOn);
 
         // Fresnel: active while cleaning is required.
         bool fresnelNeedsCleaning =

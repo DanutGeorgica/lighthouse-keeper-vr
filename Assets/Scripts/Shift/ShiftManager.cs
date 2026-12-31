@@ -100,6 +100,12 @@ public class ShiftManager : MonoBehaviour
 
     private bool generatorWasOutOfFuel;
 
+    // Faults that really happened. A fault cancelled straight away (e.g.
+    // the bolts were busy, or the generator wasn't running to stall) is
+    // resolved before it is announced, so it never lands here and isn't
+    // counted as fixed.
+    private readonly HashSet<string> activeFaults = new HashSet<string>();
+
     private bool faultsPausedByShift;
 
     // One entry per boat of the shift, in spawn order.
@@ -146,6 +152,7 @@ public class ShiftManager : MonoBehaviour
         spawner.BoatSpawned += HandleBoatSpawned;
         spawner.BoatDespawnRequested += HandleBoatExited;
         spawner.BoatRemoved += HandleBoatRemoved;
+        gameManager.FaultActivated += HandleFaultActivated;
         gameManager.FaultResolved += HandleFaultResolved;
 
         if (generator != null)
@@ -203,7 +210,10 @@ public class ShiftManager : MonoBehaviour
         }
 
         if (gameManager != null)
+        {
+            gameManager.FaultActivated -= HandleFaultActivated;
             gameManager.FaultResolved -= HandleFaultResolved;
+        }
 
         if (generator != null)
             generator.StateChanged -= HandleGeneratorStateChanged;
@@ -288,8 +298,17 @@ public class ShiftManager : MonoBehaviour
     // OTHER STATISTICS
     // =========================================================
 
+    private void HandleFaultActivated(string faultId)
+    {
+        if (gameManager.IsFaultActive(faultId))
+            activeFaults.Add(faultId);
+    }
+
     private void HandleFaultResolved(string faultId)
     {
+        if (!activeFaults.Remove(faultId))
+            return;
+
         if (state == ShiftState.Running)
             faultsFixed++;
     }

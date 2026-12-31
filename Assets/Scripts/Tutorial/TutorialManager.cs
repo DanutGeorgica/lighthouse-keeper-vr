@@ -39,7 +39,8 @@ public class TutorialManager : MonoBehaviour
         Mechanical,
         OutOfFuel,
         BoatGuidance,
-        BlownFuse
+        BlownFuse,
+        GeneratorStall
     }
 
     // =========================================================
@@ -153,6 +154,10 @@ public class TutorialManager : MonoBehaviour
     [SerializeField] private TutorialHighlight generatorFiller;
 
     [SerializeField] private TutorialHighlight generatorPullCord;
+
+    [Tooltip("Optional. Found in the scene if empty. Its fault is the " +
+             "engine stall taught after the fuel lesson.")]
+    [SerializeField] private GeneratorStall generatorStall;
 
     [Tooltip("The fuel drum's highlight (marker over the tray). After the " +
              "generator is running again, a low jerrycan is taken there.")]
@@ -325,7 +330,8 @@ public class TutorialManager : MonoBehaviour
         Lesson.LensCleaning,
         Lesson.Mechanical,
         Lesson.BlownFuse,
-        Lesson.OutOfFuel
+        Lesson.OutOfFuel,
+        Lesson.GeneratorStall
     };
 
     private bool faultsPausedByTutorial;
@@ -553,6 +559,9 @@ public class TutorialManager : MonoBehaviour
             jerrycanGrab =
                 jerrycan.GetComponentInParent<XRGrabInteractable>();
         }
+
+        if (generatorStall == null)
+            generatorStall = FindFirstObjectByType<GeneratorStall>();
 
         if (fuelStation == null && fuelStationHighlight != null)
             fuelStation = fuelStationHighlight.GetComponentInParent<FuelStation>();
@@ -831,6 +840,12 @@ public class TutorialManager : MonoBehaviour
 
             case Lesson.OutOfFuel:
                 return DrainGeneratorForLesson();
+
+            case Lesson.GeneratorStall:
+                return TriggerOrSkip(
+                    generatorStall != null ? generatorStall.FaultId : null,
+                    lesson
+                );
         }
 
         return false;
@@ -1130,6 +1145,7 @@ public class TutorialManager : MonoBehaviour
         TryQueueLesson(Lesson.OutOfFuel);
         TryQueueLesson(Lesson.BoatGuidance);
         TryQueueLesson(Lesson.BlownFuse);
+        TryQueueLesson(Lesson.GeneratorStall);
     }
 
     private void TryQueueLesson(Lesson lesson)
@@ -1150,6 +1166,7 @@ public class TutorialManager : MonoBehaviour
                 GeneratorController.GeneratorState.OutOfFuel,
             Lesson.BoatGuidance => IsLessonProblemActive(lesson),
             Lesson.BlownFuse => IsLessonProblemActive(lesson),
+            Lesson.GeneratorStall => IsLessonProblemActive(lesson),
             _ => false
         };
 
@@ -1173,6 +1190,9 @@ public class TutorialManager : MonoBehaviour
                 fuseBox != null && gameManager.IsFaultActive(fuseBox.FaultId),
             Lesson.BoatGuidance =>
                 !boatToolsIntroduced && boatsAwaitingAnswer.Count > 0,
+            Lesson.GeneratorStall =>
+                generatorStall != null &&
+                gameManager.IsFaultActive(generatorStall.FaultId),
             _ => false
         };
     }
@@ -1241,6 +1261,10 @@ public class TutorialManager : MonoBehaviour
 
             case Lesson.BlownFuse:
                 UpdateFuseLesson();
+                break;
+
+            case Lesson.GeneratorStall:
+                UpdateStallLesson();
                 break;
 
             case Lesson.BoatGuidance:
@@ -1446,6 +1470,18 @@ public class TutorialManager : MonoBehaviour
             bool canAtDrum = fuelStation != null && fuelStation.HasCan;
             AddTarget(canAtDrum || IsHeld(jerrycanGrab) ? fuelStationHighlight : jerrycan);
         }
+    }
+
+    /// <summary>
+    /// The engine stalled: the warning lamp, then the pull cord (which
+    /// needs a few pulls before the engine catches).
+    /// </summary>
+    private void UpdateStallLesson()
+    {
+        if (ShowWarningLight(generatorWarningLight, false))
+            return;
+
+        AddTarget(generatorPullCord);
     }
 
     // =========================================================

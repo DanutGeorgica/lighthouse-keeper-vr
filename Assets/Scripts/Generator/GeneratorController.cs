@@ -87,6 +87,24 @@ public class GeneratorController : MonoBehaviour
 
     public event Action<GeneratorState> StateChanged;
 
+    /// <summary>
+    /// A pull on the cord that didn't catch because the engine stalled.
+    /// Passes the number of pulls still needed.
+    /// </summary>
+    public event Action<int> StartAttemptFailed;
+
+    // =========================================================
+    // STALL
+    // =========================================================
+
+    // Pulls still needed before a stalled engine catches again
+    // (0 = not stalled, starts on the first pull).
+    private int pullsToRestart;
+
+    public bool IsStalled => pullsToRestart > 0;
+
+    public int PullsToRestart => pullsToRestart;
+
     // =========================================================
     // INITIALIZATION
     // =========================================================
@@ -182,7 +200,51 @@ public class GeneratorController : MonoBehaviour
         if (currentState != GeneratorState.Off)
             return;
 
+        // A stalled engine needs a few pulls before it catches.
+        if (pullsToRestart > 1)
+        {
+            pullsToRestart--;
+
+            if (enableDebugLogs)
+            {
+                Debug.Log(
+                    $"[Generator] The engine coughs but doesn't catch. " +
+                    $"{pullsToRestart} more pull(s) needed.",
+                    this
+                );
+            }
+
+            StartAttemptFailed?.Invoke(pullsToRestart);
+            return;
+        }
+
+        pullsToRestart = 0;
+
         ChangeState(GeneratorState.Running);
+    }
+
+    /// <summary>
+    /// Stops a running engine. It then needs this many cord pulls to
+    /// start again (the last one catches). Used by the GeneratorStall
+    /// fault.
+    /// </summary>
+    public bool Stall(int pullsNeeded)
+    {
+        if (currentState != GeneratorState.Running)
+            return false;
+
+        pullsToRestart = Mathf.Max(1, pullsNeeded);
+
+        if (enableDebugLogs)
+        {
+            Debug.Log(
+                $"[Generator] Stalled. {pullsToRestart} pull(s) needed to restart.",
+                this
+            );
+        }
+
+        ChangeState(GeneratorState.Off);
+        return true;
     }
 
     public void StopGenerator()
