@@ -1,6 +1,7 @@
 
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -238,8 +239,27 @@ public class TutorialManager : MonoBehaviour
     [SerializeField, Range(10f, 90f)] private float offScreenAngle = 45f;
 
     // =========================================================
-    // DEBUG
+    // TUTORIAL COMPLETE
     // =========================================================
+
+    [Header("Tutorial Complete")]
+    [Tooltip("The shift chalkboard. Once every lesson is done it is " +
+             "pointed at until the player has looked at it.")]
+    [SerializeField] private TutorialHighlight shiftBoard;
+
+    [Tooltip("Seconds the player must look at the chalkboard.")]
+    [SerializeField, Min(0f)] private float boardLookDuration = 2f;
+
+    [Tooltip("The chalkboard is pointed at for at most this long.")]
+    [SerializeField, Min(1f)] private float boardMaximumDuration = 30f;
+
+    [Tooltip("Optional. A short rising chime is generated if empty.")]
+    [SerializeField] private AudioClip completeClip;
+
+    [SerializeField, Range(0f, 1f)] private float completeVolume = 0.6f;
+
+    [Tooltip("Invoked once, when the tutorial is finished.")]
+    public UnityEvent onTutorialCompleted;
 
     // =========================================================
     // SCRIPTED FAULTS
@@ -287,6 +307,8 @@ public class TutorialManager : MonoBehaviour
     [SerializeField] private string currentLessonName = "None";
 
     [SerializeField] private string currentTargetsInfo = "";
+
+    [SerializeField] private bool tutorialCompleted;
 
     // =========================================================
     // RUNTIME STATE
@@ -365,6 +387,12 @@ public class TutorialManager : MonoBehaviour
     private bool weatherPausedByTutorial;
 
     private float fogBoatRequestTime = -999f;
+
+    private float boardTimer;
+
+    private float boardLookTimer;
+
+    private AudioSource completeSource;
 
     private float scriptedTriggerTime;
 
@@ -729,6 +757,7 @@ public class TutorialManager : MonoBehaviour
         {
             EvaluateTutorial();
             UpdateScriptedFaults();
+            UpdateCompletion();
         }
 
         // Tutorial switched off at runtime: hand faults back to the game.
@@ -1842,6 +1871,128 @@ public class TutorialManager : MonoBehaviour
 
         if (activeTargets.Count > 0)
             Log($"Highlighting: {currentTargetsInfo}.");
+    }
+
+    // =========================================================
+    // TUTORIAL COMPLETE
+    // =========================================================
+
+    /// <summary>True when the intro, the first boat and every fault lesson are done.</summary>
+    private bool AreAllLessonsDone()
+    {
+        if (!introCompleted || currentLesson != null || pendingLessons.Count > 0)
+            return false;
+
+        if (scriptFaults)
+            return scriptedStep >= ScriptedFaultOrder.Length && !faultsPausedByTutorial;
+
+        return boatToolsIntroduced || taughtLessons.Contains(Lesson.BoatGuidance);
+    }
+
+    /// <summary>
+    /// Last step: point at the shift chalkboard (it keeps the tally of
+    /// the shift) until the player has looked at it, then play the
+    /// "tutorial complete" chime.
+    /// </summary>
+    private void UpdateCompletion()
+    {
+        if (tutorialCompleted || !AreAllLessonsDone())
+            return;
+
+        if (shiftBoard != null)
+        {
+            AddTarget(shiftBoard);
+
+            boardTimer += Time.deltaTime;
+
+            if (IsLookingAt(shiftBoard.FocusPoint, warningLookAngle))
+                boardLookTimer += Time.deltaTime;
+
+            if (boardLookTimer < boardLookDuration &&
+                boardTimer < boardMaximumDuration)
+            {
+                return;
+            }
+        }
+
+        CompleteTutorial();
+    }
+
+    private void CompleteTutorial()
+    {
+        tutorialCompleted = true;
+
+        if (completeClip == null)
+            completeClip = CreateCompleteClip();
+
+        if (completeSource == null)
+        {
+            // Not placed in the world: it belongs to the player, not an object.
+            completeSource = gameObject.AddComponent<AudioSource>();
+            completeSource.playOnAwake = false;
+            completeSource.spatialBlend = 0f;
+        }
+
+        completeSource.PlayOneShot(completeClip, completeVolume);
+
+        Log("Tutorial complete.");
+
+        onTutorialCompleted?.Invoke();
+    }
+
+    /// <summary>
+    /// The off-screen chime's bell sound, as a rising four-note
+    /// arpeggio (C, E, G, high C).
+    /// </summary>
+    private static AudioClip CreateCompleteClip()
+    {
+        const int sampleRate = 44100;
+        const float noteGap = 0.14f;
+        const float duration = 1.8f;
+
+        float[] notes = { 523.25f, 659.25f, 783.99f, 1046.5f };
+
+        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+        float[] samples = new float[sampleCount];
+
+        for (int n = 0; n < notes.Length; n++)
+        {
+            int start = Mathf.RoundToInt(n * noteGap * sampleRate);
+
+            // The last note rings a little longer.
+            float decayRate = n == notes.Length - 1 ? 3f : 5f;
+
+            for (int i = start; i < sampleCount; i++)
+            {
+                float t = (float)(i - start) / sampleRate;
+                float attack = Mathf.Clamp01(t / 0.01f);
+                float decay = Mathf.Exp(-t * decayRate);
+
+                float tone =
+                    Mathf.Sin(2f * Mathf.PI * notes[n] * t) * 0.6f +
+                    Mathf.Sin(2f * Mathf.PI * notes[n] * 1.5f * t) * 0.25f +
+                    Mathf.Sin(2f * Mathf.PI * notes[n] * 2f * t) * 0.1f;
+
+                samples[i] += tone * attack * decay * 0.3f;
+            }
+        }
+
+        // Fade the very end so the clip never clicks.
+        int fade = sampleRate / 20;
+
+        for (int i = 0; i < fade; i++)
+            samples[sampleCount - 1 - i] *= (float)i / fade;
+
+        AudioClip clip = AudioClip.Create(
+            "TutorialComplete",
+            sampleCount,
+            1,
+            sampleRate,
+            false
+        );
+
+        clip.SetData(samples, 0);
+        return clip;
     }
 
     // =========================================================
