@@ -262,6 +262,30 @@ public class TutorialManager : MonoBehaviour
     public UnityEvent onTutorialCompleted;
 
     // =========================================================
+    // FLOORS
+    // =========================================================
+
+    [Header("Floors")]
+    [Tooltip("The lighthouse root. Targets within towerRadius of it " +
+             "(horizontally) are inside the tower.")]
+    [SerializeField] private Transform towerCenter;
+
+    [SerializeField, Min(0.5f)] private float towerRadius = 4.8f;
+
+    [Tooltip("World height of each floor, bottom to top " +
+             "(generator room, control room, lantern room).")]
+    [SerializeField] private float[] floorHeights = { 14.43f, 17.43f, 20.43f };
+
+    [Tooltip("Ladder highlights for going up: element i leads from floor i " +
+             "to floor i + 1. A target on a higher floor is replaced by " +
+             "the ladder that leads towards it.")]
+    [SerializeField] private TutorialHighlight[] laddersUp;
+
+    [Tooltip("Ladder highlights for going down: element i leads from " +
+             "floor i + 1 to floor i.")]
+    [SerializeField] private TutorialHighlight[] laddersDown;
+
+    // =========================================================
     // SCRIPTED FAULTS
     // =========================================================
 
@@ -1833,6 +1857,8 @@ public class TutorialManager : MonoBehaviour
 
     private void ApplyTargets()
     {
+        RouteTargetsThroughLadders();
+
         bool changed = false;
 
         foreach (TutorialHighlight highlight in activeTargets)
@@ -1871,6 +1897,81 @@ public class TutorialManager : MonoBehaviour
 
         if (activeTargets.Count > 0)
             Log($"Highlighting: {currentTargetsInfo}.");
+    }
+
+    private readonly List<TutorialHighlight> routedTargets =
+        new List<TutorialHighlight>();
+
+    /// <summary>
+    /// Targets inside the tower but on another floor than the player are
+    /// swapped for the ladder that leads towards them.
+    /// </summary>
+    private void RouteTargetsThroughLadders()
+    {
+        if (towerCenter == null || laddersUp == null || laddersDown == null ||
+            floorHeights == null || floorHeights.Length < 2)
+            return;
+
+        if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
+            cachedCamera = Camera.main;
+
+        if (cachedCamera == null)
+            return;
+
+        int playerFloor = FloorOf(cachedCamera.transform.position.y - 0.3f);
+        if (playerFloor < 0)
+            return;
+
+        routedTargets.Clear();
+
+        foreach (TutorialHighlight highlight in nextTargets)
+        {
+            int targetFloor = TowerFloorOf(highlight.FocusPoint);
+
+            if (targetFloor < 0 || targetFloor == playerFloor)
+            {
+                routedTargets.Add(highlight);
+                continue;
+            }
+
+            bool up = targetFloor > playerFloor;
+            TutorialHighlight[] ladders = up ? laddersUp : laddersDown;
+            int ladder = up ? playerFloor : playerFloor - 1;
+
+            if (ladder >= 0 && ladder < ladders.Length && ladders[ladder] != null)
+                routedTargets.Add(ladders[ladder]);
+            else
+                routedTargets.Add(highlight);
+        }
+
+        nextTargets.Clear();
+        foreach (TutorialHighlight highlight in routedTargets)
+            nextTargets.Add(highlight);
+    }
+
+    /// <summary>Floor index of a point inside the tower, or -1 if outside.</summary>
+    private int TowerFloorOf(Vector3 point)
+    {
+        Vector3 offset = point - towerCenter.position;
+        offset.y = 0f;
+
+        if (offset.sqrMagnitude > towerRadius * towerRadius)
+            return -1;
+
+        return FloorOf(point.y + 0.05f);
+    }
+
+    private int FloorOf(float height)
+    {
+        if (height < floorHeights[0] - 0.5f)
+            return -1;
+
+        int floor = 0;
+        for (int i = 1; i < floorHeights.Length; i++)
+            if (height >= floorHeights[i])
+                floor = i;
+
+        return floor;
     }
 
     // =========================================================
