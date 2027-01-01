@@ -96,6 +96,14 @@ public class ShiftManager : MonoBehaviour
 
     [SerializeField] private float beaconDarkSeconds;
 
+    [Tooltip("Boats guided / lost in the shifts before this one.")]
+    [SerializeField] private int earlierShiftsGuided;
+
+    [SerializeField] private int earlierShiftsLost;
+
+    [Tooltip("Best star rating of any finished shift (-1 = none yet).")]
+    [SerializeField] private int bestStars = -1;
+
     private readonly HashSet<GameObject> exitedBoats = new HashSet<GameObject>();
 
     private bool beaconLitThisShift;
@@ -367,6 +375,7 @@ public class ShiftManager : MonoBehaviour
     private void EndShift(ShiftState result)
     {
         state = result;
+        bestStars = Mathf.Max(bestStars, GetStars());
 
         spawner.SpawningStopped = true;
 
@@ -402,6 +411,9 @@ public class ShiftManager : MonoBehaviour
     {
         if (state == ShiftState.Running)
             return;
+
+        earlierShiftsGuided += boatsGuided;
+        earlierShiftsLost += boatsLost;
 
         shiftNumber++;
         state = ShiftState.Running;
@@ -473,9 +485,17 @@ public class ShiftManager : MonoBehaviour
         while (boatResults.Count > boatsPerShift)
             boatResults.RemoveAt(boatResults.Count - 1);
 
+        ShiftBoard.Record record = new ShiftBoard.Record
+        {
+            ShiftsPlayed = shiftNumber,
+            Guided = earlierShiftsGuided + boatsGuided,
+            Lost = earlierShiftsLost + boatsLost,
+            BestStars = bestStars
+        };
+
         if (state == ShiftState.Running)
         {
-            board.ShowProgress(shiftNumber, boatResults, boatsLost, maxLostBoats);
+            board.ShowProgress(shiftNumber, boatResults, boatsLost, maxLostBoats, record);
             return;
         }
 
@@ -487,7 +507,8 @@ public class ShiftManager : MonoBehaviour
             boatsGuided,
             boatsLost,
             faultsFixed,
-            FormatTime(beaconDarkSeconds)
+            FormatTime(beaconDarkSeconds),
+            record
         );
     }
 

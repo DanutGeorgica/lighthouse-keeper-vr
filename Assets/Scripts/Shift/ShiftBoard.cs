@@ -24,6 +24,15 @@ public class ShiftBoard : MonoBehaviour
         Lost
     }
 
+    /// <summary>Totals over every shift played so far, this one included.</summary>
+    public struct Record
+    {
+        public int ShiftsPlayed;
+        public int Guided;
+        public int Lost;
+        public int BestStars; // -1 = no finished shift yet
+    }
+
     [Header("References")]
     [SerializeField] private TMP_Text text;
 
@@ -46,7 +55,8 @@ public class ShiftBoard : MonoBehaviour
         int shiftNumber,
         IReadOnlyList<BoatResult> boats,
         int lost,
-        int maxLost)
+        int maxLost,
+        Record record)
     {
         StringBuilder sb = new StringBuilder();
 
@@ -59,6 +69,16 @@ public class ShiftBoard : MonoBehaviour
         string lostLine = maxLost > 0 ? $"LOST  {lost} / {maxLost}" : $"LOST  {lost}";
         sb.Append(Size(85, lost > 0 ? Color(badColor, lostLine) : lostLine));
 
+        // From the second shift on: the keeper's running record.
+        if (record.ShiftsPlayed > 1)
+        {
+            sb.Append('\n').Append(Size(50, " ")).Append('\n');
+            sb.Append(Size(65, Color(faintColor, RecordLine(record))));
+
+            if (record.BestStars >= 0)
+                sb.Append('\n').Append(Size(65, Color(faintColor, "BEST SHIFT  " + Stars(record.BestStars))));
+        }
+
         SetContent(sb.ToString());
     }
 
@@ -70,7 +90,8 @@ public class ShiftBoard : MonoBehaviour
         int guided,
         int lost,
         int faultsFixed,
-        string beaconDark)
+        string beaconDark,
+        Record record)
     {
         StringBuilder sb = new StringBuilder();
 
@@ -92,6 +113,14 @@ public class ShiftBoard : MonoBehaviour
         sb.Append(Size(80, $"FAULTS FIXED  {faultsFixed}")).Append('\n');
         sb.Append(Size(80, $"BEACON DARK  {beaconDark}")).Append('\n');
         sb.Append(Size(40, " ")).Append('\n');
+
+        if (record.ShiftsPlayed > 1)
+        {
+            sb.Append(Size(65, Color(faintColor, RecordLine(record)))).Append('\n');
+            sb.Append(Size(65, Color(faintColor, "BEST SHIFT  " + Stars(Mathf.Max(0, record.BestStars))))).Append('\n');
+            sb.Append(Size(40, " ")).Append('\n');
+        }
+
         sb.Append(Size(70, Color(faintColor, "NEXT SHIFT: PANEL BUTTON")));
 
         SetContent(sb.ToString());
@@ -127,6 +156,17 @@ public class ShiftBoard : MonoBehaviour
         }
 
         return sb.ToString();
+    }
+
+    private static string RecordLine(Record record)
+    {
+        return $"{record.ShiftsPlayed} SHIFTS   GUIDED {record.Guided}   LOST {record.Lost}";
+    }
+
+    private static string Stars(int stars)
+    {
+        stars = Mathf.Clamp(stars, 0, 3);
+        return stars == 0 ? "-" : new string('*', stars);
     }
 
     private static string Size(int percent, string content)
