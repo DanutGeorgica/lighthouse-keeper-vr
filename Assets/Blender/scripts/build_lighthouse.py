@@ -570,19 +570,22 @@ def arrow_poly(up=True):
     return pts if up else [(x, -y) for x, y in reversed(pts)]
 
 
-def sign(name, pos, facing, right, up, mats, parent):
+def sign(name, pos, facing, right, up, mats, parent, scale=1.0, tilt=0.0):
+    """Brass arrow plaque. tilt (radians) leans the face upwards."""
     b = Builder(name, ["brass", "iron"])
-    face_n = Vector(facing).normalized()
+    flat_n = Vector(facing).normalized()
     X = Vector(right).normalized()
-    Z = Vector((0, 0, 1))
-    b.box(pos, (0.16, 0.012, 0.20), "brass", axes=(X, face_n, Z))
+    world_up = Vector((0, 0, 1))
+    face_n = flat_n * math.cos(tilt) + world_up * math.sin(tilt)
+    Z = world_up * math.cos(tilt) - flat_n * math.sin(tilt)
+    b.box(pos, (0.16 * scale, 0.012, 0.20 * scale), "brass", axes=(X, face_n, Z))
     # raised arrow in front of the plate (polygon in the X/Z plane, extruded along the facing)
     origin = Vector(pos) + face_n * 0.006
-    b.prism(arrow_poly(up), 0.0, 0.006, "iron", frame=(origin, X, Z, face_n))
+    b.prism([(x * scale, y * scale) for x, y in arrow_poly(up)], 0.0, 0.006, "iron", frame=(origin, X, Z, face_n))
     # four rivets
     for sx in (-1, 1):
         for sz in (-1, 1):
-            c = Vector(pos) + X * sx * 0.06 + Z * sz * 0.08 + face_n * 0.006
+            c = Vector(pos) + X * sx * 0.06 * scale + Z * sz * 0.08 * scale + face_n * 0.006
             b.cyl(c, c + face_n * 0.004, 0.006, "iron", segs=6)
     return b.finish(mats, parent=parent)
 
@@ -863,8 +866,16 @@ def build():
         base = c + d * LADDER_OFFSET
         ladder("LH_Ladder_" + tag, base, d, t, bottom, top + 1.05, top - 0.05, mats, root)
         sign("LH_Sign_%s_Up" % tag, base + t * 0.40 - d * 0.02 + Vector((0, 0, bottom + 1.25)), -d, -t, True, mats, root)
-        post = c + t * (HATCH_T / 2 + 0.05) - d * (HATCH_D / 2) - d * 0.03
-        sign("LH_Sign_%s_Down" % tag, Vector((post.x, post.y, top + 0.95)), -d, -t, False, mats, root)
+        if tag == "A":
+            post = c + t * (HATCH_T / 2 + 0.05) - d * (HATCH_D / 2) - d * 0.03
+            sign("LH_Sign_A_Down", Vector((post.x, post.y, top + 0.95)), -d, -t, False, mats, root)
+        else:
+            # The lens leaves no room in front of this hatch: one plaque on each
+            # side rail instead, facing the walkway from both directions.
+            for name, out in (("LH_Sign_B_Down", t), ("LH_Sign_B_Down_2", -t)):
+                q = c + out * (HATCH_T / 2 + 0.05 + 0.036)
+                sign(name, Vector((q.x, q.y, top + 1.0)), out, Vector((-out.y, out.x, 0)), False, mats, root,
+                     scale=1.25, tilt=math.radians(20))
         empty("Hatch_" + tag, (c.x, c.y, top), root)
         stand = c - d * 0.75
         if tag == "A":
