@@ -31,13 +31,24 @@ public class LighthouseBeacon : MonoBehaviour
         1.5f
     };
 
+    [Header("Brake")]
+    [Tooltip("Seconds the lens needs to stop from normal speed, and to get back up to it.")]
+    [SerializeField, Min(0.05f)] private float stopDuration = 1.5f;
+
     [Header("Debug")]
     [SerializeField] private bool enableDebugLogs = true;
 
     public bool IsPowered { get; private set; }
     public int CurrentSpeedStep { get; private set; } = 3;
 
+    /// <summary>The brake lever is on: the light stays lit, the lens stands still.</summary>
+    public bool IsBraked { get; private set; }
+
+    /// <summary>The lens is moving right now, also while it is still slowing down.</summary>
+    public bool IsTurning => currentRotationSpeed > 0f;
+
     private float currentSpeedMultiplier = 1f;
+    private float currentRotationSpeed;
 
     private void Awake()
     {
@@ -52,17 +63,23 @@ public class LighthouseBeacon : MonoBehaviour
 
     private void Update()
     {
-        if (!IsPowered || rotatingPart == null)
-            return;
+        // The heavy lens never stops or starts at once.
+        float targetSpeed = IsPowered && !IsBraked
+            ? baseRotationSpeed * currentSpeedMultiplier
+            : 0f;
 
-        float rotationAmount =
-            baseRotationSpeed *
-            currentSpeedMultiplier *
-            Time.deltaTime;
+        currentRotationSpeed = Mathf.MoveTowards(
+            currentRotationSpeed,
+            targetSpeed,
+            baseRotationSpeed / stopDuration * Time.deltaTime
+        );
+
+        if (!IsTurning || rotatingPart == null)
+            return;
 
         rotatingPart.Rotate(
             rotationAxis,
-            rotationAmount,
+            currentRotationSpeed * Time.deltaTime,
             Space.Self
         );
     }
@@ -84,6 +101,15 @@ public class LighthouseBeacon : MonoBehaviour
                 this
             );
         }
+    }
+
+    /// <summary>Called by the lens brake lever on the control panel.</summary>
+    public void SetBraked(bool braked)
+    {
+        IsBraked = braked;
+
+        if (enableDebugLogs)
+            Debug.Log($"[LighthouseBeacon] Lens brake {(braked ? "ON" : "OFF")}.", this);
     }
 
     public void SetRotationSpeedStep(int step)

@@ -107,6 +107,11 @@ public class TutorialManager : MonoBehaviour
     // =========================================================
 
     [Header("Lens Cleaning")]
+    [Tooltip("The lens brake on the control panel.")]
+    [SerializeField] private TutorialHighlight lensBrakeLever;
+
+    [SerializeField] private LighthouseBeacon lensBeacon;
+
     [SerializeField] private TutorialHighlight cleaningCloth;
 
     [Tooltip("Optional. Found on the cloth highlight if empty.")]
@@ -1582,6 +1587,13 @@ public class TutorialManager : MonoBehaviour
     /// </summary>
     private void UpdateWrapUp(Lesson lesson)
     {
+        // The lens is clean: let it turn again.
+        if (lesson == Lesson.LensCleaning && lensBeacon.IsBraked)
+        {
+            AddTarget(lensBrakeLever);
+            return;
+        }
+
         bool beaconBlockedByOtherProblem =
             gameManager.IsBeaconOn && !gameManager.IsBeaconPowered;
 
@@ -1639,16 +1651,17 @@ public class TutorialManager : MonoBehaviour
             return;
         }
 
-        if (!IsHeld(cleaningClothGrab))
+        // The cloth only cleans while the lens stands still. The brake comes
+        // before the cloth: it is down here, next to the warning light.
+        if (!lensBeacon.IsBraked && lensBeacon.IsTurning)
         {
-            AddTarget(cleaningCloth);
+            AddTarget(lensBrakeLever);
             return;
         }
 
-        // The cloth only cleans while the lens is not rotating.
-        if (gameManager.IsBeaconPowered)
+        if (!IsHeld(cleaningClothGrab))
         {
-            AddTarget(beaconKeySwitch);
+            AddTarget(cleaningCloth);
             return;
         }
 

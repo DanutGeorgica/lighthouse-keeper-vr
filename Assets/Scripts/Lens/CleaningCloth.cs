@@ -12,8 +12,8 @@ public class CleaningCloth : MonoBehaviour
     [Header("References")]
     [SerializeField] private XRGrabInteractable grabInteractable;
 
-    [Tooltip("Assign the transform whose rotation follows the Fresnel glass panels.")]
-    [SerializeField] private Transform opticToMonitor;
+    [Tooltip("The beacon that turns the lens. Asked whether the lens is standing still.")]
+    [SerializeField] private LighthouseBeacon beacon;
 
     // =========================================================
     // CLEANING SETTINGS
@@ -27,10 +27,8 @@ public class CleaningCloth : MonoBehaviour
     [SerializeField, Min(0f)] private float cleaningAmountPerSecond = 0.35f;
 
     [Header("Optic Movement")]
+    [Tooltip("The cloth only cleans while the lens stands still (braked, or the beacon is off).")]
     [SerializeField] private bool requireOpticStopped = true;
-
-    [Tooltip("Maximum allowed optic rotation speed, in degrees per second.")]
-    [SerializeField, Min(0f)] private float maximumOpticAngularSpeed = 1f;
 
     // =========================================================
     // DEBUG
@@ -46,11 +44,9 @@ public class CleaningCloth : MonoBehaviour
     [Header("Runtime Information (Play Mode)")]
     [SerializeField] private bool isClothHeld;
     [SerializeField] private float currentWipeSpeed;
-    [SerializeField] private float currentOpticAngularSpeed;
     [SerializeField] private string currentDirtSpotName;
 
     private Vector3 previousWipePosition;
-    private Quaternion previousOpticRotation;
     private FresnelDirtSpot currentDirtSpot;
 
     // =========================================================
@@ -77,11 +73,11 @@ public class CleaningCloth : MonoBehaviour
             return;
         }
 
-        if (requireOpticStopped && opticToMonitor == null)
+        if (requireOpticStopped && beacon == null)
         {
             Debug.LogError(
-                "[CleaningCloth] Optic To Monitor is missing. Assign the " +
-                "transform that physically rotates the Fresnel panels.",
+                "[CleaningCloth] Beacon is missing. Assign the " +
+                "LighthouseBeacon that turns the lens.",
                 this
             );
 
@@ -92,9 +88,6 @@ public class CleaningCloth : MonoBehaviour
     private void Start()
     {
         previousWipePosition = transform.position;
-
-        if (opticToMonitor != null)
-            previousOpticRotation = opticToMonitor.rotation;
     }
 
     // =========================================================
@@ -115,16 +108,6 @@ public class CleaningCloth : MonoBehaviour
         ) / fixedDeltaTime;
 
         previousWipePosition = transform.position;
-
-        if (opticToMonitor != null)
-        {
-            currentOpticAngularSpeed = Quaternion.Angle(
-                previousOpticRotation,
-                opticToMonitor.rotation
-            ) / fixedDeltaTime;
-
-            previousOpticRotation = opticToMonitor.rotation;
-        }
     }
 
     // =========================================================
@@ -140,11 +123,8 @@ public class CleaningCloth : MonoBehaviour
             return;
 
         // Cleaning is allowed only while the optic is physically stationary.
-        if (requireOpticStopped &&
-            currentOpticAngularSpeed > maximumOpticAngularSpeed)
-        {
+        if (requireOpticStopped && beacon.IsTurning)
             return;
-        }
 
         FresnelDirtSpot dirtSpot = other.GetComponentInParent<FresnelDirtSpot>();
         if (dirtSpot == null || dirtSpot.IsCleaned)
