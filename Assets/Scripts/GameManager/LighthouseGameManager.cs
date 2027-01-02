@@ -347,6 +347,22 @@ public class LighthouseGameManager : MonoBehaviour
 
     private float generatorFuelUseMultiplier = 1f;
 
+    /// <summary>
+    /// Fuel for powered equipment the Game Manager doesn't switch itself
+    /// (the buoy lights). Set by PowerLoad.
+    /// </summary>
+    public float ExtraFuelConsumptionPerMinute
+    {
+        get => extraFuelConsumptionPerMinute;
+        set
+        {
+            extraFuelConsumptionPerMinute = Mathf.Max(0f, value);
+            RecalculateGeneratorFuelConsumption();
+        }
+    }
+
+    private float extraFuelConsumptionPerMinute;
+
     public float GeneratorFuelConsumptionPerMinute =>
         currentGeneratorFuelConsumptionPerMinute;
 
@@ -1226,6 +1242,7 @@ public class LighthouseGameManager : MonoBehaviour
             if (isRadarPowered)
                 totalConsumption += radarFuelConsumptionPerMinute;
 
+            totalConsumption += extraFuelConsumptionPerMinute;
             totalConsumption *= generatorFuelUseMultiplier;
         }
 

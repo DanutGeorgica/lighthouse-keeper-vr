@@ -52,7 +52,8 @@ public class FloorTeleporter : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!busy && respawnPoint != null && transform.position.y < fallLimitY)
+        // Teleporting is off in the pause menu, so wait for the player to come back.
+        if (!busy && Time.timeScale > 0f && respawnPoint != null && transform.position.y < fallLimitY)
             TeleportTo(respawnPoint);
     }
 }

@@ -16,6 +16,7 @@ public class ScreenFader : MonoBehaviour
     private Renderer quad;
     private MaterialPropertyBlock block;
     private Coroutine running;
+    private bool leavingScene;
 
     public bool IsFading => running != null;
 
@@ -41,6 +42,8 @@ public class ScreenFader : MonoBehaviour
     /// <summary>Fade to black, run <paramref name="whileBlack"/>, hold, then fade back in.</summary>
     public void FadeThrough(float fadeOut, float hold, float fadeIn, Action whileBlack)
     {
+        // Would cancel the reload that waits for the fade out.
+        if (leavingScene) return;
         if (running != null) StopCoroutine(running);
         running = StartCoroutine(FadeRoutine(fadeOut, hold, fadeIn, whileBlack));
     }
@@ -48,6 +51,7 @@ public class ScreenFader : MonoBehaviour
     /// <summary>Fade to black and stay there (before a scene reload).</summary>
     public void FadeOut(float duration, Action whenBlack)
     {
+        leavingScene = true;
         if (running != null) StopCoroutine(running);
         running = StartCoroutine(FadeOutRoutine(duration, whenBlack));
     }

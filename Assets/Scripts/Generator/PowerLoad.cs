@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
 /// <summary>
 /// How much of the generator's power is in use. The beacon (more when it turns
-/// faster), the radar and the interior lights add up; above the limit the
+/// faster), the radar, the interior lights and any extra equipment (SetConsumer)
+/// add up; above the limit the
 /// generator strains, and if that goes on for too long it stalls.
 ///
 /// - The stall is the normal GeneratorMalfunction fault, so the lamp, the cord
@@ -93,6 +95,10 @@ public class PowerLoad : MonoBehaviour
     [SerializeField] private float strain;
     [SerializeField] private bool isOverloaded;
     [SerializeField] private int throttle = 1;
+
+    private readonly Dictionary<UnityEngine.Object, Vector2> consumers =
+        new Dictionary<UnityEngine.Object, Vector2>();
+    private float consumersLoad;
 
     private float[] normalIntensities;
     private AudioSource audioSource;
@@ -209,6 +215,22 @@ public class PowerLoad : MonoBehaviour
     // LOAD
     // =========================================================
 
+    /// <summary>
+    /// Extra equipment on the generator, such as the buoy lights. Call it with
+    /// 0 and 0 when it is switched off or has no power.
+    /// </summary>
+    public void SetConsumer(UnityEngine.Object owner, float ownLoad, float fuelPerMinute)
+    {
+        consumers[owner] = new Vector2(ownLoad, fuelPerMinute);
+
+        Vector2 sum = Vector2.zero;
+        foreach (Vector2 consumer in consumers.Values)
+            sum += consumer;
+
+        consumersLoad = sum.x;
+        gameManager.ExtraFuelConsumptionPerMinute = sum.y;
+    }
+
     private void UpdateLoad()
     {
         float total = 0f;
@@ -226,6 +248,8 @@ public class PowerLoad : MonoBehaviour
 
             if (gameManager.AreInteriorLightsPowered)
                 total += interiorLightsLoad;
+
+            total += consumersLoad;
 
             total /= Mathf.Max(0.1f, throttlePower[throttle]);
         }

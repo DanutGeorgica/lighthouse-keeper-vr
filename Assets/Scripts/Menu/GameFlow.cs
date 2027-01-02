@@ -53,6 +53,9 @@ public class GameFlow : MonoBehaviour
     [Tooltip("The rig's interactors: they can't grab or press game objects while the menu is up.")]
     [SerializeField] private XRBaseInteractor[] interactors;
 
+    [Tooltip("The bodies that let the hands push levers and switches: off while the menu is up.")]
+    [SerializeField] private PhysicalHandPusher[] handPushers;
+
     [Header("Fades (seconds)")]
     [SerializeField, Min(0f)] private float fadeOutTime = 0.5f;
     [SerializeField, Min(0f)] private float fadeInTime = 0.8f;
@@ -225,7 +228,9 @@ public class GameFlow : MonoBehaviour
 
     private void HandlePausePressed(InputAction.CallbackContext context)
     {
-        if (state == FlowState.Paused)
+        if (state == FlowState.Waiting && !leaving)
+            menu.BringToFront();
+        else if (state == FlowState.Paused)
             Resume();
         else
             Pause();
@@ -333,6 +338,12 @@ public class GameFlow : MonoBehaviour
     {
         controlsLocked = locked;
         locomotion.SetActive(!locked);
+
+        foreach (PhysicalHandPusher pusher in handPushers)
+        {
+            if (pusher != null)
+                pusher.SetPushing(!locked);
+        }
 
         if (locked)
         {

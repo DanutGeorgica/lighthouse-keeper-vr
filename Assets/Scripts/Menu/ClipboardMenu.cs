@@ -2,8 +2,9 @@ using UnityEngine;
 
 /// <summary>
 /// The keeper's clipboard: start menu, pause menu and "are you sure?" pages.
-/// It is placed in front of the player when it opens and stays there, unless they
-/// move or turn well away from it. The buttons are wired in the inspector.
+/// It is placed in front of the player when it opens and then stays exactly there.
+/// The menu button brings the start menu back in front. The buttons are wired in
+/// the inspector.
 /// </summary>
 public class ClipboardMenu : MonoBehaviour
 {
@@ -30,11 +31,9 @@ public class ClipboardMenu : MonoBehaviour
     [Tooltip("Comes closer than Distance rather than sitting inside a wall.")]
     [SerializeField, Min(0.2f)] private float minDistance = 0.38f;
     [SerializeField] private LayerMask obstacles = 1;
-    [Tooltip("Follows after the head has moved this far...")]
-    [SerializeField] private float followDistance = 0.45f;
-    [Tooltip("...or turned this far away from it.")]
-    [SerializeField] private float followAngle = 70f;
-    [SerializeField] private float followDelay = 0.6f;
+    [Tooltip("The start menu keeps itself in front for this long after loading, behind the black " +
+             "screen, in case the headset's tracking is still starting.")]
+    [SerializeField, Min(0f)] private float settleTime = 1f;
 
     [Header("Sound")]
     [SerializeField, Range(0f, 1f)] private float tapVolume = 0.35f;
@@ -42,8 +41,7 @@ public class ClipboardMenu : MonoBehaviour
     private readonly RaycastHit[] hits = new RaycastHit[16];
     private AudioSource source;
     private AudioClip tapClip;
-    private Vector3 headWhenPlaced;
-    private float awayTime;
+    private float settleLeft;
     private float pageChangedAt;
 
     public bool IsOpen => board.activeSelf;
@@ -61,9 +59,17 @@ public class ClipboardMenu : MonoBehaviour
     {
         ShowTutorialChoice(tutorial);
         Open(startPage);
+        settleLeft = settleTime;
     }
 
-    public void ShowPause() => Open(pausePage);
+    public void ShowPause()
+    {
+        Open(pausePage);
+        settleLeft = 0f;
+    }
+
+    /// <summary>For a player who has turned away from it.</summary>
+    public void BringToFront() => Place();
 
     public void Hide() => board.SetActive(false);
 
@@ -102,14 +108,12 @@ public class ClipboardMenu : MonoBehaviour
             buttons.blocksRaycasts = true;
         }
 
-        bool away =
-            Vector3.Distance(head.position, headWhenPlaced) > followDistance ||
-            Vector3.Angle(FlatForward(), Flat(transform.position - head.position)) > followAngle;
-
-        awayTime = away ? awayTime + Time.unscaledDeltaTime : 0f;
-
-        if (awayTime > followDelay)
+        if (settleLeft > 0f)
+        {
+            // Capped, so the slow first frames after loading don't use it all up.
+            settleLeft -= Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             Place();
+        }
     }
 
     private bool IsTouched()
@@ -127,9 +131,6 @@ public class ClipboardMenu : MonoBehaviour
 
     private void Place()
     {
-        awayTime = 0f;
-        headWhenPlaced = head.position;
-
         Vector3 offset = FlatForward() * distance + Vector3.up * heightOffset;
         Vector3 direction = offset.normalized;
         float reach = offset.magnitude;
