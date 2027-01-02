@@ -193,10 +193,11 @@ public class WrenchLatchGrabTransformer : XRBaseGrabTransformer
         {
             lastProcessedFrame = Time.frameCount;
 
-            UpdateWrenchRotation(
-                targetPose,
-                worldScale
-            );
+            // Paused: don't turn the bolt, and measure from the hand's new position afterwards.
+            if (Time.timeScale == 0f)
+                ignoreFirstAngleSample = true;
+            else
+                UpdateWrenchRotation(targetPose, worldScale);
         }
 
         // Rotate the wrench around the bolt's axis.

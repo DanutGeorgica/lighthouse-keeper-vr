@@ -53,6 +53,13 @@ public class TutorialManager : MonoBehaviour
     [Tooltip("Disable to skip the tutorial entirely (e.g. while testing).")]
     [SerializeField] private bool tutorialEnabled = true;
 
+    /// <summary>Set by the start menu, before this component starts.</summary>
+    public bool TutorialEnabled
+    {
+        get => tutorialEnabled;
+        set => tutorialEnabled = value;
+    }
+
     [Tooltip("Seconds after the scene starts before the first highlight.")]
     [SerializeField, Min(0f)] private float startDelay = 2f;
 

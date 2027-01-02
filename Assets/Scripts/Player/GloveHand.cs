@@ -41,7 +41,7 @@ public class GloveHand : MonoBehaviour
 
     private void Update()
     {
-        float step = fingerSpeed * Time.deltaTime;
+        float step = fingerSpeed * Time.unscaledDeltaTime;
         grip = Mathf.MoveTowards(grip, gripInput.ReadValue(), step);
         trigger = Mathf.MoveTowards(trigger, triggerInput.ReadValue(), step);
 

@@ -101,6 +101,9 @@ public class ShiftManager : MonoBehaviour
 
     [SerializeField] private int earlierShiftsLost;
 
+    [Tooltip("Finished shifts from earlier sessions (saved).")]
+    [SerializeField] private int earlierSessionShifts;
+
     [Tooltip("Best star rating of any finished shift (-1 = none yet).")]
     [SerializeField] private int bestStars = -1;
 
@@ -169,6 +172,12 @@ public class ShiftManager : MonoBehaviour
 
         if (generator != null)
             generator.StateChanged += HandleGeneratorStateChanged;
+
+        ShiftBoard.Record saved = PlayerSettings.LoadRecord();
+        earlierSessionShifts = saved.ShiftsPlayed;
+        earlierShiftsGuided = saved.Guided;
+        earlierShiftsLost = saved.Lost;
+        bestStars = saved.BestStars;
 
         ResetBoatResults();
 
@@ -376,6 +385,7 @@ public class ShiftManager : MonoBehaviour
     {
         state = result;
         bestStars = Mathf.Max(bestStars, GetStars());
+        PlayerSettings.SaveRecord(BuildRecord());
 
         spawner.SpawningStopped = true;
 
@@ -485,13 +495,7 @@ public class ShiftManager : MonoBehaviour
         while (boatResults.Count > boatsPerShift)
             boatResults.RemoveAt(boatResults.Count - 1);
 
-        ShiftBoard.Record record = new ShiftBoard.Record
-        {
-            ShiftsPlayed = shiftNumber,
-            Guided = earlierShiftsGuided + boatsGuided,
-            Lost = earlierShiftsLost + boatsLost,
-            BestStars = bestStars
-        };
+        ShiftBoard.Record record = BuildRecord();
 
         if (state == ShiftState.Running)
         {
@@ -510,6 +514,17 @@ public class ShiftManager : MonoBehaviour
             FormatTime(beaconDarkSeconds),
             record
         );
+    }
+
+    private ShiftBoard.Record BuildRecord()
+    {
+        return new ShiftBoard.Record
+        {
+            ShiftsPlayed = earlierSessionShifts + shiftNumber,
+            Guided = earlierShiftsGuided + boatsGuided,
+            Lost = earlierShiftsLost + boatsLost,
+            BestStars = bestStars
+        };
     }
 
     private static string FormatTime(float seconds)

@@ -115,7 +115,8 @@ public class WrenchController : MonoBehaviour
 
     private void Update()
     {
-        if (!isLatched)
+        // Paused: stay on the bolt wherever the hand goes.
+        if (!isLatched || Time.timeScale == 0f)
             return;
 
         if (currentRepairPoint == null ||
