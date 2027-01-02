@@ -42,7 +42,8 @@ public class TutorialManager : MonoBehaviour
         BoatGuidance,
         BlownFuse,
         GeneratorStall,
-        FogBank
+        FogBank,
+        PowerLoad
     }
 
     // =========================================================
@@ -198,6 +199,22 @@ public class TutorialManager : MonoBehaviour
 
     [Tooltip("The foghorn button on the control panel.")]
     [SerializeField] private TutorialHighlight foghornButton;
+
+    // =========================================================
+    // POWER LOAD
+    // =========================================================
+
+    [Header("Power Load")]
+    [SerializeField] private PowerLoad powerLoad;
+
+    [Tooltip("The load dial on the control panel.")]
+    [SerializeField] private TutorialHighlight loadGauge;
+
+    [Tooltip("Pointed at while too much is switched on.")]
+    [SerializeField] private TutorialHighlight interiorLightsLever;
+
+    [Tooltip("Pointed at instead if the lights are already off and it's still too much.")]
+    [SerializeField] private TutorialHighlight beaconSpeedKnob;
 
     [Header("Boat Guidance")]
     [SerializeField] private BoatSpawner boatSpawner;
@@ -402,7 +419,8 @@ public class TutorialManager : MonoBehaviour
         Lesson.BlownFuse,
         Lesson.OutOfFuel,
         Lesson.GeneratorStall,
-        Lesson.FogBank
+        Lesson.FogBank,
+        Lesson.PowerLoad
     };
 
     private bool faultsPausedByTutorial;
@@ -418,6 +436,8 @@ public class TutorialManager : MonoBehaviour
     private bool weatherPausedByTutorial;
 
     private float fogBoatRequestTime = -999f;
+
+    private bool powerLessonOpen;
 
     private float boardTimer;
 
@@ -961,6 +981,9 @@ public class TutorialManager : MonoBehaviour
 
             case Lesson.FogBank:
                 return BringInFogForLesson();
+
+            case Lesson.PowerLoad:
+                return OpenPowerLesson();
         }
 
         return false;
@@ -1070,6 +1093,33 @@ public class TutorialManager : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Nothing breaks for this one: it shows the load dial and, if too much
+    /// is switched on, what to do about it.
+    /// </summary>
+    private bool OpenPowerLesson()
+    {
+        if (powerLoad == null || loadGauge == null)
+        {
+            Log("No power load or dial found. Skipping the power lesson.");
+            taughtLessons.Add(Lesson.PowerLoad);
+            scriptedStep++;
+            return false;
+        }
+
+        powerLessonOpen = true;
+        powerLoad.Demonstrating = true;
+        return true;
+    }
+
+    private void ClosePowerLesson()
+    {
+        powerLessonOpen = false;
+
+        if (powerLoad != null)
+            powerLoad.Demonstrating = false;
+    }
+
     /// <summary>Lifts the tutorial's fog bank and lets boats run aground again.</summary>
     private void EndTutorialFog()
     {
@@ -1090,6 +1140,7 @@ public class TutorialManager : MonoBehaviour
 
         faultsPausedByTutorial = false;
         gameManager.AutomaticFaultsPaused = false;
+        ClosePowerLesson();
 
         if (fogNavigation != null)
             fogNavigation.GroundingPaused = false;
@@ -1335,6 +1386,7 @@ public class TutorialManager : MonoBehaviour
         TryQueueLesson(Lesson.BlownFuse);
         TryQueueLesson(Lesson.GeneratorStall);
         TryQueueLesson(Lesson.FogBank);
+        TryQueueLesson(Lesson.PowerLoad);
     }
 
     private void TryQueueLesson(Lesson lesson)
@@ -1357,6 +1409,7 @@ public class TutorialManager : MonoBehaviour
             Lesson.BlownFuse => IsLessonProblemActive(lesson),
             Lesson.GeneratorStall => IsLessonProblemActive(lesson),
             Lesson.FogBank => IsLessonProblemActive(lesson),
+            Lesson.PowerLoad => IsLessonProblemActive(lesson),
             _ => false
         };
 
@@ -1385,6 +1438,7 @@ public class TutorialManager : MonoBehaviour
                 gameManager.IsFaultActive(generatorStall.FaultId),
             Lesson.FogBank =>
                 fogNavigation != null && fogNavigation.AnyBoatLost,
+            Lesson.PowerLoad => powerLessonOpen,
             _ => false
         };
     }
@@ -1461,6 +1515,10 @@ public class TutorialManager : MonoBehaviour
 
             case Lesson.FogBank:
                 UpdateFogLesson();
+                break;
+
+            case Lesson.PowerLoad:
+                UpdatePowerLesson();
                 break;
 
             case Lesson.BoatGuidance:
@@ -1694,6 +1752,28 @@ public class TutorialManager : MonoBehaviour
             return;
 
         AddTarget(foghornButton);
+    }
+
+    /// <summary>
+    /// The load dial, then the lights lever for as long as the needle is in
+    /// the red. Switching off something else, or slowing the beacon, works too.
+    /// </summary>
+    private void UpdatePowerLesson()
+    {
+        if (ShowWarningLight(loadGauge, false))
+            return;
+
+        TutorialHighlight control = gameManager.AreInteriorLightsPowered
+            ? interiorLightsLever
+            : beaconSpeedKnob;
+
+        if (powerLoad.IsOverloaded && control != null)
+        {
+            AddTarget(control);
+            return;
+        }
+
+        ClosePowerLesson();
     }
 
     // =========================================================

@@ -13,6 +13,9 @@ using UnityEngine.Rendering;
 /// lasted long enough. Fog banks get more likely as Intensity rises
 /// (the ShiftManager sets it from shift progress). While paused (the
 /// tutorial) it fades back to Clear and stays there.
+///
+/// The next state is decided a little ahead, so the air pressure (the
+/// barometer on the control panel) starts to fall before the fog arrives.
 /// </summary>
 [DisallowMultipleComponent]
 public class WeatherSystem : MonoBehaviour
@@ -23,6 +26,9 @@ public class WeatherSystem : MonoBehaviour
         Mist,
         FogBank
     }
+
+    [Serializable]
+    public class PressureEvent : UnityEvent<float> { }
 
     [Serializable]
     private class StateSettings
@@ -108,7 +114,22 @@ public class WeatherSystem : MonoBehaviour
     [Tooltip("Chance that the next change is a fog bank, at Intensity 0 and 1.")]
     [SerializeField] private Vector2 fogBankChance = new Vector2(0.15f, 0.6f);
 
+    [Header("Air Pressure (barometer, 0-1)")]
+    [Tooltip("Seconds before a change that the pressure starts to move. " +
+             "Keep it below the shortest state duration.")]
+    [SerializeField, Min(0f)] private float forecastTime = 35f;
+
+    [Tooltip("Seconds the pressure takes from one end of the scale to the other.")]
+    [SerializeField, Min(0.1f)] private float pressureSweepTime = 40f;
+
+    [SerializeField, Range(0f, 1f)] private float clearPressure = 0.8f;
+    [SerializeField, Range(0f, 1f)] private float mistPressure = 0.4f;
+    [SerializeField, Range(0f, 1f)] private float fogBankPressure = 0.1f;
+
     [Header("Events")]
+    [Tooltip("The air pressure, 0-1, whenever it changes.")]
+    public PressureEvent onPressureChanged = new PressureEvent();
+
     [Tooltip("A fog bank has rolled in (the fade is past halfway).")]
     public UnityEvent onFogBankStarted;
 
@@ -125,6 +146,9 @@ public class WeatherSystem : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float intensity;
     [SerializeField] private bool paused;
     [SerializeField] private bool fogBankActive;
+    [SerializeField] private bool hasForecast;
+    [SerializeField] private WeatherState forecast;
+    [SerializeField, Range(0f, 1f)] private float pressure;
 
     // Baseline ("Clear") values, read from the scene at start.
     private float baseFogDensity;
@@ -145,6 +169,9 @@ public class WeatherSystem : MonoBehaviour
     private float currentColor, currentSky;
 
     public WeatherState CurrentState => currentState;
+
+    /// <summary>0 = fog, 1 = fine weather. Moves ahead of the weather itself.</summary>
+    public float Pressure => pressure;
 
     /// <summary>True while a fog bank is in (from halfway through its fade in).</summary>
     public bool IsFogBankActive => fogBankActive;
@@ -217,7 +244,10 @@ public class WeatherSystem : MonoBehaviour
         stateTimeLeft = RandomDuration(clear);
         CaptureTargets(clear);
         SnapToTargets();
+        pressure = clearPressure;
     }
+
+    private void Start() => onPressureChanged?.Invoke(pressure);
 
     private void OnDestroy()
     {
@@ -235,14 +265,22 @@ public class WeatherSystem : MonoBehaviour
     private void Update()
     {
         UpdateTransition();
+        UpdatePressure();
 
         if (paused)
             return;
 
         stateTimeLeft -= Time.deltaTime;
 
+        if (!hasForecast && stateTimeLeft <= forecastTime)
+        {
+            forecast = PickNextState();
+            hasForecast = true;
+            Log($"Forecast: {forecast} in {Mathf.Max(0f, stateTimeLeft):F0}s.");
+        }
+
         if (stateTimeLeft <= 0f && transitionProgress >= 1f)
-            SetState(PickNextState());
+            SetState(forecast);
     }
 
     // =========================================================
@@ -274,6 +312,8 @@ public class WeatherSystem : MonoBehaviour
     /// <summary>Moves to a state, fading over the transition time.</summary>
     public void SetState(WeatherState state)
     {
+        hasForecast = false;
+
         if (state == currentState && transitionProgress >= 1f)
         {
             stateTimeLeft = RandomDuration(GetSettings(state));
@@ -306,9 +346,11 @@ public class WeatherSystem : MonoBehaviour
     {
         currentState = WeatherState.Clear;
         stateTimeLeft = RandomDuration(clear);
+        hasForecast = false;
         SetFogBankActive(false);
         CaptureTargets(clear);
         SnapToTargets();
+        SetPressure(clearPressure);
         StateChanged?.Invoke(currentState);
     }
 
@@ -320,6 +362,35 @@ public class WeatherSystem : MonoBehaviour
 
     [ContextMenu("Debug: Clear Now")]
     private void DebugClear() => SetState(WeatherState.Clear);
+
+    // =========================================================
+    // AIR PRESSURE
+    // =========================================================
+
+    private void UpdatePressure()
+    {
+        float target = GetPressure(hasForecast ? forecast : currentState);
+        SetPressure(Mathf.MoveTowards(pressure, target, Time.deltaTime / pressureSweepTime));
+    }
+
+    private void SetPressure(float value)
+    {
+        if (Mathf.Approximately(pressure, value))
+            return;
+
+        pressure = value;
+        onPressureChanged?.Invoke(pressure);
+    }
+
+    private float GetPressure(WeatherState state)
+    {
+        switch (state)
+        {
+            case WeatherState.Mist: return mistPressure;
+            case WeatherState.FogBank: return fogBankPressure;
+            default: return clearPressure;
+        }
+    }
 
     // =========================================================
     // FADING

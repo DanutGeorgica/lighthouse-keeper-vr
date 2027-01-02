@@ -334,6 +334,19 @@ public class LighthouseGameManager : MonoBehaviour
 
     public bool IsGeneratorLowOnFuel => isGeneratorLowOnFuel;
 
+    /// <summary>The generator's throttle: 1 = the consumption set above.</summary>
+    public float GeneratorFuelUseMultiplier
+    {
+        get => generatorFuelUseMultiplier;
+        set
+        {
+            generatorFuelUseMultiplier = Mathf.Max(0f, value);
+            RecalculateGeneratorFuelConsumption();
+        }
+    }
+
+    private float generatorFuelUseMultiplier = 1f;
+
     public float GeneratorFuelConsumptionPerMinute =>
         currentGeneratorFuelConsumptionPerMinute;
 
@@ -1212,6 +1225,8 @@ public class LighthouseGameManager : MonoBehaviour
 
             if (isRadarPowered)
                 totalConsumption += radarFuelConsumptionPerMinute;
+
+            totalConsumption *= generatorFuelUseMultiplier;
         }
 
         bool consumptionChanged = !Mathf.Approximately(
